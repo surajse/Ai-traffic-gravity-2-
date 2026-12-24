@@ -135,7 +135,10 @@ export async function GET(req: NextRequest) {
       Date.now() - start,
       'Outbound DNS lookup is restricted in this preview environment; showing a deterministic preview checklist instead.',
     );
-    return NextResponse.json(AuditResultSchema.parse(preview), { status: 200 });
+    return NextResponse.json(AuditResultSchema.parse(preview), {
+      status: 200,
+      headers: { 'cache-control': 'no-store' },
+    });
   }
 
   const [homeRes, robotsRes, rslRes, llmsRes] = await Promise.all([
@@ -151,7 +154,10 @@ export async function GET(req: NextRequest) {
       Date.now() - start,
       'Live outbound HTTP fetch timed out or is restricted from this environment; showing a deterministic preview checklist.',
     );
-    return NextResponse.json(AuditResultSchema.parse(preview), { status: 200 });
+    return NextResponse.json(AuditResultSchema.parse(preview), {
+      status: 200,
+      headers: { 'cache-control': 'no-store' },
+    });
   }
 
   const ssrTextChars = homeRes.ok ? stripHtmlToTextLength(homeRes.text) : 0;

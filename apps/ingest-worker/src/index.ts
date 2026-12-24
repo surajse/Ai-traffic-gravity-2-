@@ -10,7 +10,12 @@ import {
   hashClientIpDaily,
   type CompiledBotVerifier,
 } from '@aitrafficgravity/verifier';
-import { extractIngestKey, hashIngestKey, type ApiKeyStore } from './auth';
+import {
+  extractIngestKey,
+  hashIngestKey,
+  timingSafeEqualHex,
+  type ApiKeyStore,
+} from './auth';
 import {
   ColdEventBatcher,
   type EnrichedTelemetryRecord,
@@ -129,9 +134,21 @@ export function createIngestApp(deps: IngestAppDependencies) {
       return c.json({ error: 'Missing ingestion API key.', code: 'unauthorized' }, 401);
     }
 
+    const dailyIpSalt = deps.dailyIpSalt.trim();
+    if (!dailyIpSalt) {
+      return c.json(
+        { error: 'Ingestion salt configuration is missing.', code: 'server_misconfigured' },
+        500,
+      );
+    }
+
     const keyHash = await hashIngestKey(rawKey, deps.apiKeyPepper ?? '');
     const keyRecord = await deps.apiKeyStore.lookupByHash(keyHash);
-    if (!keyRecord || !keyRecord.active) {
+    if (
+      !keyRecord ||
+      !keyRecord.active ||
+      !timingSafeEqualHex(keyRecord.keyHashHex.toLowerCase(), keyHash.toLowerCase())
+    ) {
       return c.json({ error: 'Invalid or inactive ingestion key.', code: 'unauthorized' }, 401);
     }
 
@@ -165,10 +182,8 @@ export function createIngestApp(deps: IngestAppDependencies) {
 
     // Platform-trusted edge header only; raw IP is discarded immediately after verify + hash
     const trustedIp = getTrustedClientIp(c.req.raw.headers);
-    const trustedIpHash =
-      trustedIp && deps.dailyIpSalt
-        ? await hashClientIpDaily(trustedIp, deps.dailyIpSalt)
-        : null;
+    const trustedIpHash = trustedIp ? await hashClientIpDaily(trustedIp, dailyIpSalt) : null;
+    const callerHashCache = new Map<string, string>();
 
     let verifiedCount = 0;
     let spoofedCount = 0;
@@ -200,7 +215,18 @@ export function createIngestApp(deps: IngestAppDependencies) {
         spoofedCount += 1;
       }
 
-      const safeIpHash = trustedIpHash ?? event.ipHashDaily;
+      let safeIpHash: string;
+      if (trustedIpHash) {
+        safeIpHash = trustedIpHash;
+      } else {
+        const cached = callerHashCache.get(event.ipHashDaily);
+        if (cached) {
+          safeIpHash = cached;
+        } else {
+          safeIpHash = await hashClientIpDaily(event.ipHashDaily, dailyIpSalt);
+          callerHashCache.set(event.ipHashDaily, safeIpHash);
+        }
+      }
       const refererHost = parseRefererHost(event.referer);
 
       // Hot analytics path: Workers Analytics Engine partitioned by indexes: [site_id]
@@ -290,19 +316,29 @@ export interface IngestWorkerEnv {
   API_KEY_STORE?: ApiKeyStore;
 }
 
+let cachedVerifier: CompiledBotVerifier | null = null;
 let cachedBatcher: ColdEventBatcher | null = null;
+let cachedConfigKey = '';
 let cachedApp: ReturnType<typeof createIngestApp> | null = null;
 
 function getOrCreateApp(env: IngestWorkerEnv) {
-  if (cachedApp) return cachedApp;
   const maxBatchSize = Number(env.R2_BATCH_SIZE) || 100;
   const maxFlushMs = Number(env.R2_FLUSH_INTERVAL_MS) || 60_000;
-  cachedBatcher = new ColdEventBatcher(env.ARCHIVE_BUCKET, { maxBatchSize, maxFlushMs });
+  if (!cachedVerifier) {
+    cachedVerifier = createBotVerifier(BOT_REGISTRY);
+  }
+  if (!cachedBatcher) {
+    cachedBatcher = new ColdEventBatcher(env.ARCHIVE_BUCKET, { maxBatchSize, maxFlushMs });
+  }
+  const configKey = `${env.DAILY_IP_SALT}|${env.API_KEY_PEPPER ?? ''}|${maxBatchSize}|${maxFlushMs}`;
+  if (cachedApp && cachedConfigKey === configKey) return cachedApp;
   const fallbackStore: ApiKeyStore = { lookupByHash: async () => null };
+  cachedConfigKey = configKey;
   cachedApp = createIngestApp({
     apiKeyStore: env.API_KEY_STORE ?? fallbackStore,
     analytics: env.ANALYTICS,
     batcher: cachedBatcher,
+    verifier: cachedVerifier,
     dailyIpSalt: env.DAILY_IP_SALT,
     apiKeyPepper: env.API_KEY_PEPPER,
   });

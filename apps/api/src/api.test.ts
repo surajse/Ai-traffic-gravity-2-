@@ -123,3 +123,48 @@ test('POST /v1/public/audit skips 302 redirects and rejects oversized request bo
   });
   assert.equal(oversized.status, 413);
 });
+
+test('hostile regression: DoH partial error, redirect, or oversized response fails closed with 502', async () => {
+  // Case 1: A record fails with 500 while AAAA returns public IPv6 — must NOT proceed
+  const partialFailApp = createApiApp({
+    fetchImpl: async (input) => {
+      const target = String(input);
+      if (target.includes('type=A')) return new Response('err', { status: 500 });
+      if (target.includes('type=AAAA')) {
+        return new Response(
+          JSON.stringify({ Answer: [{ type: 28, data: '2606:2800:220:1:248:1893:25c8:1946' }] }),
+          { status: 200 },
+        );
+      }
+      return new Response('should never fetch origin', { status: 200 });
+    },
+  });
+  const res1 = await partialFailApp.request('http://localhost/v1/public/audit', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url: 'example.com' }),
+  });
+  assert.equal(res1.status, 502);
+
+  // Case 2: DoH redirect
+  const redirectDohApp = createApiApp({
+    fetchImpl: async () => new Response(null, { status: 302, headers: { location: 'https://evil.example' } }),
+  });
+  const res2 = await redirectDohApp.request('http://localhost/v1/public/audit', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url: 'example.com' }),
+  });
+  assert.equal(res2.status, 502);
+
+  // Case 3: Oversized >64 KB DoH payload
+  const hugeDohApp = createApiApp({
+    fetchImpl: async () => new Response(' '.repeat(70 * 1024) + '{"Answer":[]}', { status: 200 }),
+  });
+  const res3 = await hugeDohApp.request('http://localhost/v1/public/audit', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url: 'example.com' }),
+  });
+  assert.equal(res3.status, 502);
+});

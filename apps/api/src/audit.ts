@@ -28,6 +28,8 @@ function stripHtmlToTextLength(html: string): number {
   return withoutScripts.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().length;
 }
 
+const MAX_DOH_RESPONSE_BYTES = 64 * 1024;
+
 async function queryDohType(
   domain: string,
   type: 'A' | 'AAAA',
@@ -43,8 +45,44 @@ async function queryDohType(
     signal: AbortSignal.timeout(2500),
     headers: { accept: 'application/dns-json' },
   });
-  if (!res.ok) return [];
-  const data = (await res.json()) as { Answer?: Array<{ type?: number; data?: string }> };
+  if (res.status >= 300 && res.status < 400) {
+    throw new Error(`DoH redirect (${res.status}) rejected.`);
+  }
+  if (!res.ok) {
+    throw new Error(`DoH query failed with HTTP ${res.status}.`);
+  }
+
+  const reader = res.body?.getReader();
+  let text = '';
+  if (reader) {
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > MAX_DOH_RESPONSE_BYTES) {
+        await reader.cancel();
+        throw new Error('DoH response exceeded 64 KB safety cap.');
+      }
+      chunks.push(value);
+    }
+    const combined = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    text = new TextDecoder('utf-8', { fatal: false }).decode(combined);
+  } else {
+    text = await res.text();
+    if (text.length > MAX_DOH_RESPONSE_BYTES) {
+      throw new Error('DoH response exceeded 64 KB safety cap.');
+    }
+  }
+
+  const data = JSON.parse(text) as { Answer?: Array<{ type?: number; data?: string }> };
   const expectedCode = type === 'A' ? 1 : 28;
   return (data.Answer ?? [])
     .filter((entry) => entry.type === expectedCode && typeof entry.data === 'string')

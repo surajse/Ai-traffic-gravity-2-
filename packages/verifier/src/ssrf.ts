@@ -24,10 +24,12 @@ const BLOCKED_IPV6_PREFIXES: Array<{ network: bigint; mask: bigint }> = [
   { network: '64:ff9b::', prefix: 96 }, // NAT64 well-known prefix
   { network: '64:ff9b:1::', prefix: 48 }, // NAT64 local-use
   { network: '100::', prefix: 64 }, // Discard-only
+  { network: '2001::', prefix: 32 }, // Teredo tunneling
   { network: '2001:db8::', prefix: 32 }, // Documentation
   { network: '2002::', prefix: 16 }, // 6to4
   { network: 'fc00::', prefix: 7 }, // Unique local address (fc00::/7)
   { network: 'fe80::', prefix: 10 }, // Link-local (fe80::/10)
+  { network: 'fec0::', prefix: 10 }, // Deprecated site-local
   { network: 'ff00::', prefix: 8 }, // Multicast
 ].map(({ network, prefix }) => {
   const allOnes = (1n << 128n) - 1n;
@@ -166,9 +168,19 @@ export function validatePublicAuditUrl(
   if (rawAuthority.includes('@')) {
     return { ok: false, reason: 'URLs containing embedded credentials are not allowed.' };
   }
-  const rawHostOnly = rawAuthority.startsWith('[')
-    ? rawAuthority.slice(1, Math.max(1, rawAuthority.indexOf(']')))
-    : (rawAuthority.split(':')[0] ?? '');
+  let rawHostOnly: string;
+  if (rawAuthority.startsWith('[')) {
+    const closeIdx = rawAuthority.indexOf(']');
+    if (closeIdx === -1) {
+      return { ok: false, reason: 'Malformed IPv6 authority in URL.' };
+    }
+    rawHostOnly = rawAuthority.slice(1, closeIdx);
+  } else {
+    rawHostOnly = rawAuthority.split(':')[0] ?? '';
+  }
+  if (rawHostOnly.includes('%')) {
+    return { ok: false, reason: 'Percent-encoded hostnames are not permitted.' };
+  }
   const rawHostLower = rawHostOnly.toLowerCase().replace(/\.+$/, '');
 
   if (
@@ -282,8 +294,19 @@ export async function safeFetchPublicText(
     return { ok: false, status: null, error: validated.reason };
   }
 
+  let safeTargetUrl: string;
   try {
-    const res = await fetchImpl(url, {
+    const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(url.trim())
+      ? url.trim()
+      : `https://${url.trim()}`;
+    const parsedPath = new URL(candidate);
+    safeTargetUrl = new URL(`${parsedPath.pathname}${parsedPath.search}`, validated.url.origin).href;
+  } catch {
+    safeTargetUrl = validated.url.href;
+  }
+
+  try {
+    const res = await fetchImpl(safeTargetUrl, {
       method: 'GET',
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),

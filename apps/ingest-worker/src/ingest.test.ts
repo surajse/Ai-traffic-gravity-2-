@@ -173,3 +173,119 @@ test('batches cold telemetry into compressed R2 JSONL instead of 1 PUT per hit',
   assert.equal(r2Puts.length, 3);
   assert.equal(batcher.pendingCount, 0);
 });
+
+test('hostile regression: rejects loose key store mismatch via timingSafeEqualHex', async () => {
+  const batcher = new ColdEventBatcher({ async put() {} }, { maxBatchSize: 100 });
+  const app = createIngestApp({
+    // Simulates a buggy/collation-insensitive store returning a record for a DIFFERENT hash
+    apiKeyStore: {
+      lookupByHash: async () => ({
+        keyHashHex: '0'.repeat(64),
+        siteId: SITE_ID,
+        orgId: 'org-1',
+        active: true,
+      }),
+    },
+    analytics: { writeDataPoint() {} },
+    batcher,
+    dailyIpSalt: 'daily-salt-2026-12-24',
+  });
+
+  const res = await app.request('http://localhost/v1/ingest', {
+    method: 'POST',
+    headers: { 'x-api-key': RAW_TEST_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ events: [makeEvent()] }),
+  });
+  assert.equal(res.status, 401);
+});
+
+test('hostile regression: empty dailyIpSalt fails closed (500) and missing trusted IP re-hashes caller ipHashDaily', async () => {
+  const keyHash = await hashIngestKey(RAW_TEST_KEY, '');
+  const r2Puts: Uint8Array[] = [];
+
+  const noSaltApp = createIngestApp({
+    apiKeyStore: {
+      lookupByHash: async () => ({ keyHashHex: keyHash, siteId: SITE_ID, orgId: 'org-1', active: true }),
+    },
+    analytics: { writeDataPoint() {} },
+    batcher: new ColdEventBatcher({ async put() {} }, { maxBatchSize: 100 }),
+    dailyIpSalt: '   ',
+  });
+  const noSaltRes = await noSaltApp.request('http://localhost/v1/ingest', {
+    method: 'POST',
+    headers: { 'x-api-key': RAW_TEST_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ events: [makeEvent()] }),
+  });
+  assert.equal(noSaltRes.status, 500);
+
+  const saltedBatcher = new ColdEventBatcher(
+    { async put(_key, bytes) { r2Puts.push(bytes); } },
+    { maxBatchSize: 100 },
+  );
+  const saltedApp = createIngestApp({
+    apiKeyStore: {
+      lookupByHash: async () => ({ keyHashHex: keyHash, siteId: SITE_ID, orgId: 'org-1', active: true }),
+    },
+    analytics: { writeDataPoint() {} },
+    batcher: saltedBatcher,
+    dailyIpSalt: 'salt-day-1',
+  });
+  const okRes = await saltedApp.request('http://localhost/v1/ingest', {
+    method: 'POST',
+    headers: { 'x-api-key': RAW_TEST_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ events: [makeEvent({ ipHashDaily: DAILY_HASH })] }),
+  });
+  assert.equal(okRes.status, 202);
+  await saltedBatcher.flush();
+  const decompressed = await new Response(
+    new Blob([r2Puts[0]!]).stream().pipeThrough(new DecompressionStream('gzip')),
+  ).text();
+  assert.ok(!decompressed.includes(DAILY_HASH), 'caller-supplied ipHashDaily must be re-salted server-side');
+});
+
+test('hostile regression: ColdEventBatcher retains failed batch for retry on R2 put error', async () => {
+  let attempts = 0;
+  const saved: Uint8Array[] = [];
+  const batcher = new ColdEventBatcher(
+    {
+      async put(_key, bytes) {
+        attempts += 1;
+        if (attempts === 1) throw new Error('transient R2 503');
+        saved.push(bytes);
+      },
+    },
+    { maxBatchSize: 10, maxBufferCap: 50 },
+  );
+
+  batcher.enqueue([
+    {
+      siteId: SITE_ID,
+      orgId: 'org-1',
+      ts: '2026-12-24T12:00:00.000Z',
+      path: '/a',
+      method: 'GET',
+      status: 200,
+      ipHashDaily: DAILY_HASH,
+      isKnownBot: false,
+      operator: 'Unknown',
+      botName: 'Human',
+      intent: null,
+      asnOrg: null,
+      verificationStatus: 'Not a Bot',
+      matchedCidr: null,
+      utmSource: null,
+      refererHost: null,
+      latencyMs: 5,
+      bytes: 100,
+      samplingWeight: 1,
+    },
+  ]);
+
+  await assert.rejects(() => batcher.flush(), /transient R2 503/);
+  assert.equal(batcher.pendingCount, 1, 'failed batch must remain buffered for retry');
+
+  const flushed = await batcher.flush();
+  assert.equal(flushed, 1);
+  assert.equal(saved.length, 1);
+  assert.equal(batcher.pendingCount, 0);
+});

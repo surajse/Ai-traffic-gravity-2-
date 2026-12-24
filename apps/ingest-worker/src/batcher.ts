@@ -113,20 +113,32 @@ export class ColdEventBatcher {
     this.lastFlushAt = (this.options.now ?? Date.now)();
 
     const run = async (): Promise<number> => {
-      const firstTs = batch[0]?.ts ?? new Date().toISOString();
-      const datePrefix = firstTs.slice(0, 10).replace(/[^0-9-]/g, '') || 'unknown-date';
-      this.sequence += 1;
-      const key = `events/dt=${datePrefix}/batch-${Date.now()}-${this.sequence}.jsonl.gz`;
-      const jsonl = batch.map((row) => JSON.stringify(row)).join('\n') + '\n';
-      const compressed = await gzipEncode(jsonl);
+      try {
+        const firstTs = batch[0]?.ts ?? new Date().toISOString();
+        const datePrefix = firstTs.slice(0, 10).replace(/[^0-9-]/g, '') || 'unknown-date';
+        this.sequence += 1;
+        const key = `events/dt=${datePrefix}/batch-${Date.now()}-${this.sequence}.jsonl.gz`;
+        const jsonl = batch.map((row) => JSON.stringify(row)).join('\n') + '\n';
+        const compressed = await gzipEncode(jsonl);
 
-      await this.bucket.put(key, compressed, {
-        httpMetadata: {
-          contentType: 'application/x-ndjson',
-          contentEncoding: 'gzip',
-        },
-      });
-      return batch.length;
+        await this.bucket.put(key, compressed, {
+          httpMetadata: {
+            contentType: 'application/x-ndjson',
+            contentEncoding: 'gzip',
+          },
+        });
+        return batch.length;
+      } catch (err) {
+        // Re-prepend failed batch ahead of newly buffered records, bounded by maxBufferCap
+        const current = this.head === 0 ? this.buffer : this.buffer.slice(this.head);
+        const restored = batch.concat(current);
+        this.buffer =
+          restored.length > this.maxBufferCap
+            ? restored.slice(restored.length - this.maxBufferCap)
+            : restored;
+        this.head = 0;
+        throw err;
+      }
     };
 
     this.flushing = run().finally(() => {

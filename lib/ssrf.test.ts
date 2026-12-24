@@ -103,3 +103,21 @@ test('safeFetchPublicText rejects redirects and truncates payloads over maxBytes
     assert.equal(largeRes.text.length, 512 * 1024);
   }
 });
+
+test('hostile regression: blocks percent-encoded hosts, unclosed brackets, Teredo, site-local, and preserves validated origin', async () => {
+  assert.equal(validatePublicAuditUrl('https://127%2e0%2e0%2e1/').ok, false);
+  assert.equal(validatePublicAuditUrl('https://local%68ost/').ok, false);
+  assert.equal(validatePublicAuditUrl('https://[127.0.0.1/').ok, false);
+  assert.equal(isBlockedIpAddress('2001:0000:4136:e378:8000:63bf:3fff:fdd2'), true);
+  assert.equal(isBlockedIpAddress('fec0::1'), true);
+
+  let seenUrl = '';
+  const res = await safeFetchPublicText('https://EXAMPLE.COM:443/robots.txt?v=1', {
+    fetchImpl: async (input) => {
+      seenUrl = String(input);
+      return new Response('ok', { status: 200 });
+    },
+  });
+  assert.equal(res.ok, true);
+  assert.equal(seenUrl, 'https://example.com/robots.txt?v=1');
+});
