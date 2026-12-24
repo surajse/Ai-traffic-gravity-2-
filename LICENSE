@@ -1,0 +1,16 @@
+GNU AFFERO GENERAL PUBLIC LICENSE
+Version 3, 19 November 2007
+
+Copyright (C) 2026 AI Traffic Gravity Contributors
+
+Core server, ingestion worker, control plane API, and dashboard (`apps/ingest-worker`,
+`apps/api`, `apps/dashboard`) are licensed under AGPLv3.
+
+Exceptions:
+- Client SDKs, CLI, shared types, bot registry, verifier (`packages/*`), and the
+  static marketing site (`apps/marketing-site`) are licensed under the MIT License
+  (see per-package LICENSE files).
+- Proprietary enterprise modules inside `ee/` are governed exclusively by
+  `ee/LICENSE`.
+
+Full AGPLv3 license text: https://www.gnu.org/licenses/agpl-3.0.txt

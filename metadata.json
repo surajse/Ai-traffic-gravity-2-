@@ -1,0 +1,6 @@
+{
+  "name": "AI Traffic Gravity",
+  "description": "Open-source edge-native AI bot observability, verified referral attribution, and agentic policy control plane.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

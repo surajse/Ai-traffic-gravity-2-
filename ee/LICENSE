@@ -1,0 +1,10 @@
+AI Traffic Gravity Enterprise Edition (/ee) — Proprietary Commercial License
+
+Copyright (c) 2026 AI Traffic Gravity. All rights reserved.
+
+Files inside the `ee/` directory are proprietary and are NOT covered by the AGPLv3
+or MIT licenses. Use in production requires a valid AI Traffic Gravity Enterprise
+or Agency commercial license key (`GRAVITY_LICENSE_KEY`).
+
+Open-source packages (`packages/*`) and open-source apps (`apps/*`) MUST NOT import
+from `ee/`. The open-source build compiles and passes all tests with `ee/` deleted.

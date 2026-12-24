@@ -1,0 +1,46 @@
+# TASK_BOARD.md — AI Traffic Gravity MVP & Roadmap
+
+## Phase 0 — Antigravity 2.0 Operating System & Preview Workbench
+- [x] Deep blueprint audit & conflict resolution (Startup Blueprint + 200-Q Debate + Final Master Blueprint)
+- [x] Minimal `AGENTS.md` (<60 lines) + Next-Prompt Autopilot Protocol
+- [x] `.agents/hooks.json` deterministic one-way-door & boundary hooks
+- [x] 7 custom Antigravity 2.0 skills (`/next-prompt`, `/reframe`, `/sharpen`, `/verify`, `/correct`, `/hostile-review`, `/no-prose`)
+- [x] Persistent memory brain (`STATE.md`, `TASK_BOARD.md`, `DECISION_LOG.md`)
+- [x] Open-core root skeleton (`pnpm-workspace.yaml`, `turbo.json`, `tsconfig.base.json`, `LICENSE`, `ee/LICENSE`, `TRADEMARK.md`, `scripts/check-oss-boundaries.mjs`)
+- [x] Interactive White Minimalist web workbench (Homepage + SSRF-hardened `/api/audit`, `/dashboard`, `/policy`, `/bots`, `/blueprint`)
+
+## Week 1 — Monorepo Core, Bot Registry & Verifier
+- [ ] `packages/shared-types` (MIT): Zod schemas for telemetry events, bot identities, API responses, and billing state machine
+- [ ] `packages/bot-registry` (MIT): Official JSON IP CIDR feeds for OpenAI, Anthropic, Perplexity, Google, Meta, Apple, Cohere, Mistral + daily GitHub Action sync
+- [ ] `packages/verifier` (MIT): Pre-compiled CIDR radix tree + Web Crypto `Signature-Agent` verifier + `fast-check` 10,000-case property tests
+
+## Week 2 — Edge Ingestion & Public Audit Worker
+- [ ] `apps/ingest-worker` (AGPLv3): Hono on Cloudflare Workers → WAE hot writes (`<1.5 ms` p99 CPU) + batched R2 Parquet/JSONL flush
+- [ ] `apps/api` (AGPLv3): Production SSRF-hardened `/v1/public/audit` endpoint + `packages/cli` (`npx aitrafficgravity audit <url>`)
+
+## Week 3 — Control Plane, Auth & Billing
+- [ ] Neon Postgres Drizzle schema + mandatory `org_id` Row-Level Security (RLS)
+- [ ] Better Auth (GitHub & Google OAuth primary, avoiding Resend 100/day free cap)
+- [ ] Upstash Redis dashboard SQL cache (300s TTL) + per-key rate limiter
+- [ ] Polar.sh MoR webhook state machine with HMAC verification & `UNIQUE(external_event_id)` transaction idempotency
+- [ ] `infra/docker-compose.yml` single-org self-hosting bundle
+
+## Week 4 — Production Dashboard & Policy Studio
+- [ ] `apps/dashboard` (AGPLv3): React + Vite + Tailwind + ECharts on Cloudflare Pages (Light default + Dark toggle)
+- [ ] Policy & RSL Studio (`robots.txt`, Cloudflare WAF expression, Nginx `map`, RSL `license.xml`)
+- [ ] Empirical `pnpm verify:e2e` 500-event replay + Playwright browser smoke check
+
+## Week 5 — SDKs, CLI & Hostinger Marketing Site
+- [ ] MIT SDKs (`sdk-cloudflare`, `sdk-nextjs`, `sdk-node`) under 150 lines, fail-open, `500 ms` abort timeout
+- [ ] Astro + Starlight marketing site & docs on Hostinger Business (`aitrafficgravity.com`, `docs.aitrafficgravity.com`) with GitHub Actions SFTP deploy
+- [ ] Programmatic SEO `/bots/<bot-name>` reference pages + `JSON-LD` (`SoftwareApplication`, `FAQPage`, `Organization`)
+
+## Week 6 — Hardening & Public Launch
+- [ ] Hostile cross-model security review (`/hostile-review` on separate model family)
+- [ ] Public GitHub repo launch (Show HN, Product Hunt, Reddit `r/selfhosted` / `r/SEO` / `r/webdev`, X)
+- [ ] Live dogfooding page (`aitrafficgravity.com/live`) + Polar.sh live checkout verification
+
+## Post-MVP Backlog (Phases 2–4)
+- [ ] **Phase 2 (Months 2–4):** Dark AI probabilistic attribution engine, Stripe/Polar/Paddle/Shopify revenue webhooks, Edge Markdown serving (AXP), metered & BYOK citation probes, Slack/Discord anomaly alerts, embeddable SVG badge
+- [ ] **Phase 3 (Months 5–12):** Agency white-label CNAME portals (`/ee`), Enterprise SAML/OIDC SSO + SCIM + Ed25519 air-gapped license keys (`/ee`), official MCP server + auto-PR GitHub App
+- [ ] **Phase 4 (Months 12–24+):** RSL + Web Bot Auth Pay-Per-Crawl clearinghouse (`crawler-exact-price`) & global AI Gravity Benchmark Index API

@@ -1,0 +1,24 @@
+{
+  "hooks": [
+    {
+      "name": "block-one-way-door-commands",
+      "event": "pre_command",
+      "match": "(npm publish|wrangler deploy.*production|drizzle-kit push.*prod|git push.*--force|rm -rf /)",
+      "action": "require_human_approval",
+      "message": "One-way door detected. Review diff and empirical test output before approving."
+    },
+    {
+      "name": "auto-typecheck-and-boundary-lint",
+      "event": "post_edit",
+      "match": "\\.(ts|tsx)$",
+      "action": "run_command",
+      "command": "node scripts/check-oss-boundaries.mjs"
+    },
+    {
+      "name": "enforce-ee-isolation",
+      "event": "pre_commit",
+      "action": "run_command",
+      "command": "node scripts/check-oss-boundaries.mjs && npx --yes tsx --test lib/*.test.ts"
+    }
+  ]
+}
