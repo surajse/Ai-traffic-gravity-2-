@@ -1,0 +1,92 @@
+# AI Traffic Gravity — Single-Org Self-Hosting Stack (AGPLv3)
+# Copy root `.env.example` to `.env` and populate values before starting.
+# Never commit real credentials into this file.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aitrafficgravity}
+      POSTGRES_USER: ${POSTGRES_USER:-atg}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../apps/api/src/db/migrations/0001_init_rls.sql:/docker-entrypoint-initdb.d/0001_init_rls.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-atg} -d ${POSTGRES_DB:-aitrafficgravity}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: node:22-alpine
+    working_dir: /app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "8787"
+      NEON_DATABASE_URL: ${NEON_DATABASE_URL:?Set NEON_DATABASE_URL in .env}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL:-}
+      UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN:-}
+      POLAR_ACCESS_TOKEN: ${POLAR_ACCESS_TOKEN:-}
+      POLAR_WEBHOOK_SECRET: ${POLAR_WEBHOOK_SECRET:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - ..:/app:ro
+    command: ["sh", "-c", "npx --yes tsx apps/api/src/server.ts"]
+
+  ingest-worker:
+    image: node:22-alpine
+    working_dir: /app
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "8788"
+      DAILY_IP_SALT: ${GRAVITY_IP_SALT_SECRET:?Set GRAVITY_IP_SALT_SECRET in .env}
+      API_KEY_PEPPER: ${API_KEY_PEPPER:-}
+      UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL:-}
+      UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN:-}
+      R2_BATCH_SIZE: ${R2_BATCH_SIZE:-100}
+      R2_FLUSH_INTERVAL_MS: ${R2_FLUSH_INTERVAL_MS:-60000}
+    ports:
+      - "127.0.0.1:8788:8788"
+    volumes:
+      - ..:/app:ro
+    command: ["sh", "-c", "npx --yes tsx apps/ingest-worker/src/server.ts"]
+
+volumes:
+  pgdata:
+  redisdata:

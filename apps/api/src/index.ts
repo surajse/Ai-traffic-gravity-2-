@@ -1,19 +1,34 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { runPublicAudit, type PublicAuditDeps } from './audit';
+import {
+  getSessionOrgContext,
+  type SessionOrgContext,
+  type SessionResolver,
+} from './auth';
+import { processPolarWebhook } from './billing/polar';
+import type { BillingWebhookStore } from './billing/types';
 
 export * from './audit';
+export * from './auth';
+export * from './cache';
+export * from './billing/types';
+export * from './billing/polar';
+export * from './db/schema';
+export * from './db/tenant-repo';
 
 const MAX_REQUEST_BYTES = 4096;
+const MAX_WEBHOOK_BYTES = 64 * 1024;
+const TEXT_DECODER = new TextDecoder('utf-8', { fatal: false });
 
 const PublicAuditRequestSchema = z.object({
   url: z.string().min(1).max(2048),
 });
 
-async function readBoundedJsonBody(
+async function readBoundedBodyText(
   request: Request,
   maxBytes: number,
-): Promise<{ ok: true; value: unknown } | { ok: false; status: 400 | 413; error: string }> {
+): Promise<{ ok: true; text: string } | { ok: false; status: 400 | 413; error: string }> {
   const declared = request.headers.get('content-length');
   if (declared) {
     const parsedLen = Number(declared);
@@ -22,7 +37,7 @@ async function readBoundedJsonBody(
     }
   }
   const reader = request.body?.getReader();
-  if (!reader) return { ok: false, status: 400, error: 'Missing JSON request body.' };
+  if (!reader) return { ok: false, status: 400, error: 'Missing request body.' };
 
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -43,28 +58,38 @@ async function readBoundedJsonBody(
     combined.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  try {
-    return {
-      ok: true,
-      value: JSON.parse(new TextDecoder('utf-8', { fatal: false }).decode(combined)),
-    };
-  } catch {
-    return { ok: false, status: 400, error: 'Request body must be valid JSON.' };
-  }
+  return { ok: true, text: TEXT_DECODER.decode(combined) };
 }
 
-export function createApiApp(auditDeps: PublicAuditDeps = {}) {
-  const app = new Hono();
+export interface ApiAppOptions extends PublicAuditDeps {
+  polarWebhookSecret?: string;
+  billingStore?: BillingWebhookStore;
+  resolveSession?: SessionResolver;
+  allowedOrigins?: readonly string[];
+}
+
+export function createApiApp(options: ApiAppOptions = {}) {
+  const app = new Hono<{ Variables: { sessionOrg: SessionOrgContext } }>();
 
   app.get('/health', (c) => c.json({ ok: true, service: 'api' }));
 
   app.post('/v1/public/audit', async (c) => {
-    const body = await readBoundedJsonBody(c.req.raw, MAX_REQUEST_BYTES);
-    if (!body.ok) {
-      return c.json({ error: body.error, code: body.status === 413 ? 'payload_too_large' : 'invalid_json' }, body.status);
+    const rawBody = await readBoundedBodyText(c.req.raw, MAX_REQUEST_BYTES);
+    if (!rawBody.ok) {
+      return c.json(
+        { error: rawBody.error, code: rawBody.status === 413 ? 'payload_too_large' : 'invalid_json' },
+        rawBody.status,
+      );
     }
 
-    const parsed = PublicAuditRequestSchema.safeParse(body.value);
+    let json: unknown;
+    try {
+      json = JSON.parse(rawBody.text);
+    } catch {
+      return c.json({ error: 'Request body must be valid JSON.', code: 'invalid_json' }, 400);
+    }
+
+    const parsed = PublicAuditRequestSchema.safeParse(json);
     if (!parsed.success) {
       return c.json(
         { error: 'Provide a JSON body with a valid public HTTPS url string.', code: 'validation_error' },
@@ -72,12 +97,50 @@ export function createApiApp(auditDeps: PublicAuditDeps = {}) {
       );
     }
 
-    const outcome = await runPublicAudit(parsed.data.url, auditDeps);
+    const outcome = await runPublicAudit(parsed.data.url, options);
     if (!outcome.ok) {
       return c.json({ error: outcome.error, code: outcome.code }, outcome.status);
     }
 
     return c.json(outcome.result, 200, { 'cache-control': 'no-store' });
+  });
+
+  app.post('/v1/webhooks/polar', async (c) => {
+    if (!options.polarWebhookSecret || !options.billingStore) {
+      return c.json(
+        { error: 'Polar webhook processing is not configured.', code: 'server_misconfigured' },
+        500,
+      );
+    }
+
+    const rawBody = await readBoundedBodyText(c.req.raw, MAX_WEBHOOK_BYTES);
+    if (!rawBody.ok) {
+      return c.json(
+        { error: rawBody.error, code: rawBody.status === 413 ? 'payload_too_large' : 'invalid_body' },
+        rawBody.status,
+      );
+    }
+
+    const outcome = await processPolarWebhook({
+      rawBody: rawBody.text,
+      headers: c.req.raw.headers,
+      webhookSecret: options.polarWebhookSecret,
+      store: options.billingStore,
+    });
+    return c.json(outcome.body, outcome.status);
+  });
+
+  const sessionResolver: SessionResolver = options.resolveSession ?? (async () => null);
+  app.use(
+    '/v1/control/*',
+    getSessionOrgContext({
+      resolveSession: sessionResolver,
+      allowedOrigins: options.allowedOrigins ?? [],
+    }),
+  );
+  app.get('/v1/control/session', (c) => {
+    const sessionOrg = c.get('sessionOrg');
+    return c.json(sessionOrg, 200, { 'cache-control': 'no-store' });
   });
 
   return app;

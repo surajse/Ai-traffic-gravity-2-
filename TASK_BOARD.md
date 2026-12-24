@@ -20,11 +20,11 @@
 - [x] `packages/bot-registry`: Pinned canonical non-redirect Google `common-crawlers.json` feed (317 live CIDRs fetched under `redirect: 'manual'`)
 
 ## Week 3 — Control Plane, Auth & Billing
-- [ ] Neon Postgres Drizzle schema + mandatory `org_id` Row-Level Security (RLS)
-- [ ] Better Auth (GitHub & Google OAuth primary, avoiding Resend 100/day free cap)
-- [ ] Upstash Redis dashboard SQL cache (300s TTL) + per-key rate limiter
-- [ ] Polar.sh MoR webhook state machine with HMAC verification & `UNIQUE(external_event_id)` transaction idempotency
-- [ ] `infra/docker-compose.yml` single-org self-hosting bundle
+- [x] Neon Postgres Drizzle schema (`apps/api/src/db/schema.ts`) + mandatory forced `org_id` Row-Level Security migration (`0001_init_rls.sql`) + fail-closed tenant repo
+- [x] Better Auth config (`apps/api/src/auth.ts`, GitHub & Google OAuth primary, email/password disabled) + `getSessionOrgContext()` middleware
+- [x] Upstash Redis REST dashboard SQL cache (`300 s` TTL, `orgId`/`siteId` scoped) + fail-open per-key token-bucket rate limiter (`apps/api/src/cache.ts`)
+- [x] Polar.sh MoR `BillingProvider` adapter + `POST /v1/webhooks/polar` with Web Crypto HMAC-SHA256, replay window, `UNIQUE(external_event_id)` idempotency & billing FSM enforcement
+- [x] `infra/docker-compose.yml` single-org self-hosting bundle + runnable Node 22 server entrypoints + `.env.example` placeholders
 
 ## Week 4 — Production Dashboard & Policy Studio
 - [ ] `apps/dashboard` (AGPLv3): React + Vite + Tailwind + ECharts on Cloudflare Pages (Light default + Dark toggle)

@@ -7,11 +7,13 @@
   "main": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/api.test.ts"
+    "test": "tsx --test src/api.test.ts src/db/db.test.ts src/week3.test.ts"
   },
   "dependencies": {
     "@aitrafficgravity/shared-types": "workspace:*",
     "@aitrafficgravity/verifier": "workspace:*",
+    "better-auth": "^1.0.0",
+    "drizzle-orm": "^0.40.0",
     "hono": "^4.0.0",
     "zod": "^4.0.0"
   }
