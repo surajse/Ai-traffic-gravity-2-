@@ -1,0 +1,42 @@
+name: Sync Official AI Bot IP Registry
+
+on:
+  schedule:
+    - cron: "0 4 * * *" # Daily at 04:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync-bot-registry:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run allowlisted official CIDR feed sync
+        run: node packages/bot-registry/scripts/sync-registry.mjs
+
+      - name: Run boundary and registry validation checks
+        run: |
+          node scripts/check-oss-boundaries.mjs
+          npx --yes tsx --test packages/bot-registry/src/index.test.ts
+
+      - name: Open reviewable Pull Request if registry changed
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: chore/bot-registry-sync
+          commit-message: "chore(bot-registry): sync official AI crawler IP ranges"
+          title: "chore(bot-registry): daily official AI crawler CIDR sync"
+          body: |
+            Automated daily refresh of official AI crawler CIDR prefixes from allowlisted operator JSON feeds.
+
+            Review the diff before merging. This workflow never pushes directly or force-pushes to `main`.
+          labels: automated,bot-registry

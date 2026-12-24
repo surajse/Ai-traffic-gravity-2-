@@ -157,7 +157,7 @@ export default function HomePage() {
                   Tracked AI Crawlers
                 </p>
                 <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
-                  13 tokens
+                  15 tokens
                 </p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   Official CIDR + Signature-Agent

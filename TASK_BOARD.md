@@ -10,9 +10,9 @@
 - [x] Interactive White Minimalist web workbench (Homepage + SSRF-hardened `/api/audit`, `/dashboard`, `/policy`, `/bots`, `/blueprint`)
 
 ## Week 1 — Monorepo Core, Bot Registry & Verifier
-- [ ] `packages/shared-types` (MIT): Zod schemas for telemetry events, bot identities, API responses, and billing state machine
-- [ ] `packages/bot-registry` (MIT): Official JSON IP CIDR feeds for OpenAI, Anthropic, Perplexity, Google, Meta, Apple, Cohere, Mistral + daily GitHub Action sync
-- [ ] `packages/verifier` (MIT): Pre-compiled CIDR radix tree + Web Crypto `Signature-Agent` verifier + `fast-check` 10,000-case property tests
+- [x] `packages/shared-types` (MIT): Zod schemas for telemetry events, bot identities, API responses, and billing state machine (1,000 `fast-check` cases passing)
+- [x] `packages/bot-registry` (MIT): Official JSON IP CIDR feeds for OpenAI, Anthropic, Perplexity, Google, Meta, Apple, Cohere, Mistral (+ ByteDance, Common Crawl) + daily `.github/workflows/sync-bot-registry.yml` PR workflow
+- [x] `packages/verifier` (MIT): Pre-compiled IPv4 radix tree + IPv6 128-bit prefix matcher + Web Crypto `Signature-Agent` Ed25519 verifier + `getTrustedClientIp()` + `hashClientIpDaily()` + 10,000-case `fast-check` property suite
 
 ## Week 2 — Edge Ingestion & Public Audit Worker
 - [ ] `apps/ingest-worker` (AGPLv3): Hono on Cloudflare Workers → WAE hot writes (`<1.5 ms` p99 CPU) + batched R2 Parquet/JSONL flush
