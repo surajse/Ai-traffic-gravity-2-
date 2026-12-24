@@ -1,0 +1,13 @@
+# AI Traffic Gravity — Control Plane API Worker (AGPLv3)
+# Placeholders only — never commit secrets or real account IDs.
+name = "aitrafficgravity-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ENVIRONMENT = "development"
+DOH_ENDPOINT = "https://cloudflare-dns.com/dns-query"
+
+# Production secrets (NEON_DATABASE_URL, BETTER_AUTH_SECRET, UPSTASH_REDIS_REST_TOKEN,
+# POLAR_WEBHOOK_SECRET) will be set via `wrangler secret put` in Week 3.

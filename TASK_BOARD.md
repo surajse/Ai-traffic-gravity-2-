@@ -15,8 +15,9 @@
 - [x] `packages/verifier` (MIT): Pre-compiled IPv4 radix tree + IPv6 128-bit prefix matcher + Web Crypto `Signature-Agent` Ed25519 verifier + `getTrustedClientIp()` + `hashClientIpDaily()` + 10,000-case `fast-check` property suite
 
 ## Week 2 — Edge Ingestion & Public Audit Worker
-- [ ] `apps/ingest-worker` (AGPLv3): Hono on Cloudflare Workers → WAE hot writes (`<1.5 ms` p99 CPU) + batched R2 Parquet/JSONL flush
-- [ ] `apps/api` (AGPLv3): Production SSRF-hardened `/v1/public/audit` endpoint + `packages/cli` (`npx aitrafficgravity audit <url>`)
+- [x] `apps/ingest-worker` (AGPLv3): Hono on Cloudflare Workers → WAE hot writes (`indexes: [site_id]`, `verifyOnly` p99 `0.00957 ms`, full route `avgCpuMs` `0.5550 ms` / `p95` `0.8801 ms`) + batched gzip JSONL R2 flush
+- [x] `apps/api` (AGPLv3): Production SSRF-hardened `POST /v1/public/audit` endpoint (shared `@aitrafficgravity/verifier` checks + DoH A/AAAA rebinding guard) + `packages/cli` (MIT, `aitrafficgravity audit <url> [--json]`)
+- [x] `packages/bot-registry`: Pinned canonical non-redirect Google `common-crawlers.json` feed (317 live CIDRs fetched under `redirect: 'manual'`)
 
 ## Week 3 — Control Plane, Auth & Billing
 - [ ] Neon Postgres Drizzle schema + mandatory `org_id` Row-Level Security (RLS)

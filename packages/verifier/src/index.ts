@@ -6,6 +6,7 @@ export * from './cidr';
 export * from './ip';
 export * from './hash';
 export * from './signature-agent';
+export * from './ssrf';
 
 export type BotClassification = BotIdentity;
 

@@ -1,0 +1,25 @@
+# AI Traffic Gravity — Edge Ingestion Worker (AGPLv3)
+# Placeholders only — never commit secrets or real account/bucket IDs.
+name = "aitrafficgravity-ingest"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ENVIRONMENT = "development"
+R2_BATCH_SIZE = "100"
+R2_FLUSH_INTERVAL_MS = "60000"
+
+# Configure DAILY_IP_SALT and API_KEY_PEPPER via `wrangler secret put`
+# Never place secret values directly in wrangler.toml.
+
+[[analytics_engine_datasets]]
+binding = "ANALYTICS"
+dataset = "aitrafficgravity_events"
+
+[[r2_buckets]]
+binding = "ARCHIVE_BUCKET"
+bucket_name = "aitrafficgravity-cold-lake-placeholder"
+
+[triggers]
+crons = ["*/5 * * * *"]

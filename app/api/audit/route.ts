@@ -1,71 +1,13 @@
 import { lookup } from 'node:dns/promises';
 import { NextRequest, NextResponse } from 'next/server';
-import { isBlockedIpAddress, validatePublicAuditUrl } from '@/lib/ssrf';
+import {
+  isBlockedIpAddress,
+  safeFetchPublicText,
+  validatePublicAuditUrl,
+} from '@/lib/ssrf';
 import { AuditResultSchema, type AuditCheck, type AuditResult } from '@/lib/schemas';
 
-const MAX_BODY_BYTES = 512 * 1024;
-const FETCH_TIMEOUT_MS = 4000;
-
-async function safeFetchText(
-  url: string,
-): Promise<{ ok: true; status: number; text: string } | { ok: false; status: number | null; error: string }> {
-  try {
-    const res = await fetch(url, {
-      method: 'GET',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: {
-        'user-agent': 'AITrafficGravityAudit/1.0 (+https://aitrafficgravity.com)',
-        accept: 'text/html,text/plain,application/xml;q=0.9,*/*;q=0.5',
-      },
-    });
-
-    if (res.status >= 300 && res.status < 400) {
-      return { ok: false, status: res.status, error: `Redirect response (${res.status}) skipped.` };
-    }
-
-    const reader = res.body?.getReader();
-    if (!reader) {
-      return { ok: true, status: res.status, text: '' };
-    }
-
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        total += value.byteLength;
-        if (total > MAX_BODY_BYTES) {
-          const remaining = MAX_BODY_BYTES - (total - value.byteLength);
-          if (remaining > 0) chunks.push(value.subarray(0, remaining));
-          await reader.cancel();
-          break;
-        }
-        chunks.push(value);
-      }
-    }
-
-    const combined = new Uint8Array(chunks.reduce((acc, c) => acc + c.byteLength, 0));
-    let offset = 0;
-    for (const chunk of chunks) {
-      combined.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-
-    const text = new TextDecoder('utf-8', { fatal: false }).decode(combined);
-    if (res.status >= 200 && res.status < 300) {
-      return { ok: true, status: res.status, text };
-    }
-    return { ok: false, status: res.status, error: `HTTP ${res.status}` };
-  } catch (err) {
-    return {
-      ok: false,
-      status: null,
-      error: err instanceof Error ? err.message : 'Network error',
-    };
-  }
-}
+const safeFetchText = (url: string) => safeFetchPublicText(url);
 
 function stripHtmlToTextLength(html: string): number {
   const withoutScripts = html

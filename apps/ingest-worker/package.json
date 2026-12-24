@@ -1,0 +1,19 @@
+{
+  "name": "@aitrafficgravity/ingest-worker",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/ingest.test.ts",
+    "bench": "tsx scripts/bench-ingest.mjs"
+  },
+  "dependencies": {
+    "@aitrafficgravity/bot-registry": "workspace:*",
+    "@aitrafficgravity/shared-types": "workspace:*",
+    "@aitrafficgravity/verifier": "workspace:*",
+    "hono": "^4.0.0"
+  }
+}

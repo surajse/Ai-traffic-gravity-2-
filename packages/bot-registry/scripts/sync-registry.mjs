@@ -21,7 +21,7 @@ const ALLOWED_FEEDS = {
   gptbot: 'https://openai.com/gptbot.json',
   perplexitybot: 'https://www.perplexity.ai/perplexitybot.json',
   'perplexity-user': 'https://www.perplexity.ai/perplexity-user.json',
-  googlebot: 'https://developers.google.com/static/search/apis/ipranges/googlebot.json',
+  googlebot: 'https://developers.google.com/static/crawling/ipranges/common-crawlers.json',
   'applebot-extended': 'https://search.developer.apple.com/applebot.json',
 };
 
