@@ -28,9 +28,9 @@
 - [x] Week 3 `/hostile-review` (6 verified defects reproduced & fixed: composite tenant FKs + `NULLIF` RLS, auth/CORS/CSRF hardening, collision-free cache keys + monotonic Lua token bucket + bounded REST bodies, strict `v1,` webhook sigs + ISO date + required plan + HTTPS returnUrl, bounded Node server streaming/timeouts, Redis healthcheck + non-root containers)
 
 ## Week 4 — Production Dashboard & Policy Studio
-- [ ] `apps/dashboard` (AGPLv3): React + Vite + Tailwind + ECharts on Cloudflare Pages (Light default + Dark toggle)
-- [ ] Policy & RSL Studio (`robots.txt`, Cloudflare WAF expression, Nginx `map`, RSL `license.xml`)
-- [ ] Empirical `pnpm verify:e2e` 500-event replay + Playwright browser smoke check
+- [x] `apps/dashboard` (AGPLv3): React + Vite + Tailwind + ECharts on Cloudflare Pages (Light default + Dark toggle, `wrangler.toml`, `_redirects`)
+- [x] Policy & RSL Studio (`packages/policy` MIT shared source of truth: `robots.txt`, Cloudflare WAF expression, Nginx `map`, RSL `license.xml`, Copy + Download exports)
+- [x] Empirical `npm run verify:e2e` 500-event replay (5 batched R2 PUTs, 0 raw IP leaks, Dark AI confidence `0.77`) + Playwright browser verification
 
 ## Week 5 — SDKs, CLI & Hostinger Marketing Site
 - [ ] MIT SDKs (`sdk-cloudflare`, `sdk-nextjs`, `sdk-node`) under 150 lines, fail-open, `500 ms` abort timeout

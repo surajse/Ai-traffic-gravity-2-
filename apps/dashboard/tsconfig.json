@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "baseUrl": "../..",
+    "paths": {
+      "@aitrafficgravity/shared-types": ["packages/shared-types/src/index.ts"],
+      "@aitrafficgravity/bot-registry": ["packages/bot-registry/src/index.ts"],
+      "@aitrafficgravity/policy": ["packages/policy/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

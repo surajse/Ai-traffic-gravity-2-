@@ -1,18 +1,20 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Check, Copy, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Download, RotateCcw } from 'lucide-react';
 import { BOT_REGISTRY, DEFAULT_POLICY_ACTIONS } from '@/lib/bot-registry';
 import {
+  POLICY_EXPORT_META,
   generateCloudflareWaf,
   generateNginxConfig,
   generateRobotsTxt,
   generateRslLicenseXml,
   hasGooglebotBlockWarning,
+  type PolicyExportFormat,
 } from '@/lib/policy';
 import type { PolicyAction, PolicyConfig } from '@/lib/schemas';
 
-type OutputTab = 'robots' | 'cloudflare' | 'nginx' | 'rsl';
+type OutputTab = PolicyExportFormat;
 
 const ACTION_OPTIONS: { value: PolicyAction; label: string }[] = [
   { value: 'allow', label: 'Allow' },
@@ -75,6 +77,19 @@ export function PolicyStudio({ initialDomain = 'aitrafficgravity.com' }: { initi
     } catch {
       setCopied(false);
     }
+  }
+
+  function downloadOutput() {
+    const meta = POLICY_EXPORT_META[activeTab];
+    const blob = new Blob([output], { type: meta.mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = meta.filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return (
@@ -263,23 +278,33 @@ export function PolicyStudio({ initialDomain = 'aitrafficgravity.com' }: { initi
                 ))}
               </div>
 
-              <button
-                type="button"
-                onClick={() => void copyOutput()}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    Copy
-                  </>
-                )}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void copyOutput()}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      Copy
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadOutput}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  Download
+                </button>
+              </div>
             </div>
 
             <pre className="max-h-[560px] overflow-auto p-5 font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-200">
