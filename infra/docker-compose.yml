@@ -1,5 +1,5 @@
 # AI Traffic Gravity — Single-Org Self-Hosting Stack (AGPLv3)
-# Copy root `.env.example` to `.env` and populate values before starting.
+# Copy `infra/.env.selfhost.example` to `.env` and populate values before starting.
 # Never commit real credentials into this file.
 
 services:
