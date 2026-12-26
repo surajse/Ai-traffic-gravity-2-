@@ -33,14 +33,14 @@
 - [x] Empirical `npm run verify:e2e` 500-event replay (5 batched R2 PUTs, 0 raw IP leaks, Dark AI confidence `0.77`) + Playwright browser verification
 
 ## Week 5 — SDKs, CLI & Hostinger Marketing Site
-- [x] MIT SDKs (`sdk-cloudflare`, `sdk-nextjs`, `sdk-node`) under 150 lines (`110`/`114`/`120`), fail-open, `500 ms` abort timeout, trusted IP headers + Web Crypto SHA-256 daily salt
+- [x] MIT SDKs (`sdk-cloudflare`, `sdk-nextjs`, `sdk-node`) under 150 lines (`125`/`133`/`135`), fail-open, `500 ms` abort timeout, trusted IP headers + Web Crypto SHA-256 daily salt
 - [x] Astro + Starlight marketing site & docs on Hostinger Business (`apps/marketing-site`, `output: 'static'`) with gated `.github/workflows/deploy-marketing.yml` SFTP deploy template
 - [x] Programmatic SEO `/bots/<bot-name>` reference pages (`15` crawlers) + valid `JSON-LD` (`SoftwareApplication`, `FAQPage`, `Organization`)
 
 ## Week 6 — Hardening & Public Launch
 - [x] Hostile security review (`/hostile-review` across Weeks 4–5: 6 verified findings reproduced & fixed across SDKs, Policy/RSL, Dashboard SPA, Marketing JSON-LD, Hostinger SFTP workflow & OSS boundary scanner; **65/65** tests across 18 suites)
-- [ ] Public GitHub repo launch (Show HN, Product Hunt, Reddit `r/selfhosted` / `r/SEO` / `r/webdev`, X)
-- [ ] Live dogfooding page (`aitrafficgravity.com/live`) + Polar.sh live checkout verification
+- [x] Public GitHub repo launch kit (`README.md`, `CHANGELOG.md`, `docs/LAUNCH_KIT.md` with Show HN, Product Hunt, `r/selfhosted` / `r/SEO` / `r/webdev`, X thread — posting remains human-gated)
+- [x] Live dogfooding page (`/live` in Next.js preview & static `apps/marketing-site/dist/live/index.html`, `MetricsResponseSchema`-validated baseline) + Polar.sh live checkout & cutover checklist (`docs/LAUNCH_KIT.md` — live calls remain human-gated)
 
 ## Post-MVP Backlog (Phases 2–4)
 - [ ] **Phase 2 (Months 2–4):** Dark AI probabilistic attribution engine, Stripe/Polar/Paddle/Shopify revenue webhooks, Edge Markdown serving (AXP), metered & BYOK citation probes, Slack/Discord anomaly alerts, embeddable SVG badge

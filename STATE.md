@@ -1,22 +1,23 @@
 # STATE.md — AI Traffic Gravity Live State
 
-- **Current Phase:** Week 6 Hardening In Progress (Week 4–5 cross-model `/hostile-review` complete: 6 verified findings reproduced & fixed) → Ready for `/live` dogfooding page, Polar.sh live checkout verification & public launch
+- **Current Phase:** Week 6 Complete — **v0.1.0 MVP Launch Candidate Ready** (`/live` dogfooding transparency page, `docs/LAUNCH_KIT.md`, `README.md`, and `CHANGELOG.md` verified; live Polar.sh checkout, Neon migrations, Cloudflare/Hostinger production deploys remain strictly human-gated)
 - **Last Verified Date:** 2026-12-26
 - **Preview App:** Next.js 15 workbench (`lib/schemas.ts`, `lib/bot-registry.ts`, `lib/verifier.ts`, `lib/ssrf.ts`, and `lib/policy.ts` cleanly re-export from MIT `packages/*`).
 - **Passing Checks (verified 2026-12-26):**
-  - `node scripts/check-oss-boundaries.mjs` → PASSED (scanned: `packages, apps, lib, components, app`; 0 violations; now enforces multiline/re-export/dynamic backtick/`ee/`/`.astro`/`.mdx` & MIT→AGPLv3 rules)
+  - `node scripts/check-oss-boundaries.mjs` → PASSED (scanned: `packages, apps, lib, components, app`; 0 violations; enforces multiline/re-export/dynamic backtick/`ee/`/`.astro`/`.mdx` & MIT→AGPLv3 rules)
   - `wc -l packages/sdk-*/src/index.ts` → `125` (`sdk-cloudflare`), `133` (`sdk-nextjs`), `135` (`sdk-node`) — all strictly `< 150` lines
-  - `npx --yes tsx --test` (all 18 suites: `shared-types`, `bot-registry`, `verifier`, `policy`, `cli`, `sdk-cloudflare`, `sdk-nextjs`, `sdk-node`, `ingest-worker`, `api`, `api/db`, `api/week3`, `api/week3-hostile`, `marketing-site/seo-data`, `scripts/check-oss-boundaries`, `lib/ssrf`, `lib/verifier`, `lib/policy`) → **65/65 passed** (`0` failed, `17387.57 ms`, including **11,000** `fast-check` property cases)
+  - `npx --yes tsx --test` (all 18 suites: `shared-types`, `bot-registry`, `verifier`, `policy`, `cli`, `sdk-cloudflare`, `sdk-nextjs`, `sdk-node`, `ingest-worker`, `api`, `api/db`, `api/week3`, `api/week3-hostile`, `marketing-site/seo-data`, `scripts/check-oss-boundaries`, `lib/ssrf`, `lib/verifier`, `lib/policy`) → **65/65 passed** (`0` failed, `8626.14 ms`, including **11,000** `fast-check` property cases)
   - `npx --yes tsx scripts/verify-e2e.ts` (`npm run verify:e2e`) → **PASS** (`acceptedEvents: 500`, `verifiedBots: 250`, `spoofedBots: 100`, `humanAiReferrals: 100`, `darkAiCandidates: 50`, `darkAiSampleConfidence: 0.77`, `waePoints: 500`, `r2PutBatches: 5`, `archivedRecords: 500`, `rawIpLeaks: 0`, `rejectedEmptyBatchStatus: 400`, `rejectedOversizedPayloadStatus: 413`, `metricsEngines: 3`)
-  - `npx --yes tsx apps/marketing-site/scripts/build-static-verify.ts` → **PASS** (`totalHtmlPages: 19`, `botPagesGenerated: 15`, `jsonLdBlocksValidated: 21`, `jsonLdTypes: ["FAQPage", "Organization", "SoftwareApplication"]`, `internalLinksVerified: 162`, secret-leak/external-HTTPS/JSON-LD-breakout/path-confinement checks green)
+  - `npx --yes tsx apps/marketing-site/scripts/build-static-verify.ts` → **PASS** (`totalHtmlPages: 20` incl. `/live/index.html`, `botPagesGenerated: 15`, `jsonLdBlocksValidated: 22`, `jsonLdTypes: ["FAQPage", "Organization", "SoftwareApplication"]`, `internalLinksVerified: 190`)
   - `npx vite build --config apps/dashboard/vite.config.ts` → PASSED (`3.21s`, `apps/dashboard/dist/` built cleanly)
   - `eslint .` & `next build` → PASSED (0 lint errors, production Next.js 15 build succeeded)
-  - Dev Server Launcher (`scripts/dev-next.mjs`) & root `.env.example` → untouched (`GEMINI_API_KEY` and `APP_URL` only); `/`, `/dashboard`, `/policy`, and `:8080/` verified `200 OK`.
-- **Residual Risks Documented:**
-  - **GitHub Action SHA Pinning:** `.github/workflows/deploy-marketing.yml` now uses `workflow_dispatch`-only + `DEPLOY` confirm + native OpenSSH `sftp` with mandatory `HOSTINGER_SFTP_KNOWN_HOSTS` (`StrictHostKeyChecking=yes`), removing the third-party SFTP action; pin `actions/checkout`, `pnpm/action-setup`, and `actions/setup-node` tags to immutable 40-char commit SHAs before enabling `production-marketing`.
+  - Headless Chromium (`playwright-cli` at `1440x900`) → PASSED on live `http://127.0.0.1:3000/live` (Errors: `0`, Warnings: `0`; `Verified 500-Event Replay Baseline` badge, KPI strip, operator breakdown table, and zero-PII proof cards verified)
+  - Dev Server Launcher (`scripts/dev-next.mjs`) & root `.env.example` → untouched (`GEMINI_API_KEY` and `APP_URL` only); `/`, `/dashboard`, `/policy`, `/live`, and `:8080/` verified `200 OK`.
+- **Residual Risks & Human-Gated Cutover Items:**
+  - **GitHub Action SHA Pinning:** Pin `actions/checkout`, `pnpm/action-setup`, and `actions/setup-node` tags in `.github/workflows/deploy-marketing.yml` to immutable 40-char commit SHAs before enabling `production-marketing`.
+  - **Live External Services:** Neon RLS migration (`0001_init_rls.sql`), Polar.sh sandbox/live checkout verification, Cloudflare Workers/Pages deploys, and Hostinger `HOSTINGER_SFTP_KNOWN_HOSTS` upload require explicit human confirmation (see `docs/LAUNCH_KIT.md`).
   - **DNS Lookup-to-Fetch Window (Workers):** Web-standard `fetch()` cannot pin raw socket IPs inside Cloudflare Workers isolates; rely on Cloudflare egress blocking private/local/metadata ranges in production.
-  - **Astro Static Build in Root Container:** `astro` and `@astrojs/starlight` are declared in `apps/marketing-site/package.json` for pnpm/CI builds (not installed into root `node_modules` to avoid React 19/Next 15 peer conflicts); local verification runs `apps/marketing-site/scripts/build-static-verify.ts` directly against the workspace packages.
+  - **Astro Static Build in Root Container:** `astro` and `@astrojs/starlight` are declared in `apps/marketing-site/package.json` for pnpm/CI builds; local verification runs `apps/marketing-site/scripts/build-static-verify.ts`.
   - **Pre-Installed Tooling Advisories:** `bun audit` found zero advisories in `hono`, `zod`, `drizzle-orm`, or `better-auth`; advisories remain confined to pre-installed tooling packages.
-  - **Live DB/Redis/Polar/Hostinger Execution:** Execute Neon migrations, live webhook tests, and Hostinger SFTP uploads only after staging credentials are configured and human-confirmed.
 - **Exact Next Vertical Slice:**
-  - Complete remaining Week 6 launch deliverables: build `/live` dogfooding transparency page, add Polar.sh live checkout verification checklist, and prepare the public GitHub launch kit (README/CHANGELOG, Show HN, Product Hunt, `r/selfhosted`).
+  - Human-confirmed staging/production cutover following `docs/LAUNCH_KIT.md`, OR begin **Phase 2** (`Dark AI` probabilistic attribution engine, revenue webhooks, and Edge Markdown serving / AXP).

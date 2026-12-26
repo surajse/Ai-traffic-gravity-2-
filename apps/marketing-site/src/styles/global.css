@@ -282,3 +282,50 @@ tr:last-child td {
   justify-content: space-between;
   gap: 16px;
 }
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pill-verified {
+  color: #059669;
+  background: #ecfdf5;
+}
+
+.pill-spoofer {
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+.pill-warning {
+  color: #d97706;
+  background: #fffbeb;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.kpi-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--atg-ink-muted);
+  margin: 0;
+}
+
+.kpi-val {
+  margin: 6px 0 4px;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--atg-ink);
+}
+

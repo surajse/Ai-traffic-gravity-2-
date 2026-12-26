@@ -5,7 +5,69 @@ import {
 } from '@aitrafficgravity/bot-registry';
 import { generateCloudflareWaf, generateRobotsTxt } from '@aitrafficgravity/policy';
 
+import {
+  MetricsResponseSchema,
+  type MetricsResponse,
+} from '@aitrafficgravity/shared-types';
+
 export const SITE_URL = 'https://aitrafficgravity.com';
+
+export const LIVE_REPLAY_METRICS: MetricsResponse = MetricsResponseSchema.parse({
+  siteId: 'aitrafficgravity.com',
+  range: '24h',
+  totalBotHits: 350,
+  verifiedPct: 71.4,
+  spoofedHits: 100,
+  humanAiReferrals: 100,
+  crawlToReferRatio: 2.5,
+  byEngine: [
+    {
+      engine: 'OAI-SearchBot',
+      operator: 'OpenAI',
+      verifiedCrawls: 100,
+      spoofedAttempts: 40,
+      humanReferrals: 40,
+      darkAiEstimated: 20,
+      avgStatus: 200,
+      attributedRevenueUsd: 0,
+    },
+    {
+      engine: 'Googlebot',
+      operator: 'Google',
+      verifiedCrawls: 100,
+      spoofedAttempts: 40,
+      humanReferrals: 40,
+      darkAiEstimated: 20,
+      avgStatus: 200,
+      attributedRevenueUsd: 0,
+    },
+    {
+      engine: 'PerplexityBot',
+      operator: 'Perplexity',
+      verifiedCrawls: 50,
+      spoofedAttempts: 20,
+      humanReferrals: 20,
+      darkAiEstimated: 10,
+      avgStatus: 200,
+      attributedRevenueUsd: 0,
+    },
+  ],
+  generatedAt: '2026-12-26T12:00:00.000Z',
+});
+
+export const LIVE_REPLAY_PROOF = {
+  acceptedEvents: 500,
+  verifiedBots: 250,
+  spoofedBots: 100,
+  humanAiReferrals: 100,
+  darkAiCandidates: 50,
+  darkAiSampleConfidence: 0.77,
+  r2PutBatches: 5,
+  rawIpLeaks: 0,
+  rejectedEmptyBatchStatus: 400,
+  rejectedOversizedPayloadStatus: 413,
+  modeLabel: 'Verified 500-Event Replay Baseline',
+} as const;
 
 export function serializeJsonLd(entry: Record<string, unknown>): string {
   return JSON.stringify(entry)

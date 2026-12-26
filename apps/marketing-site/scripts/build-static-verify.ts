@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   HOME_FAQS,
+  LIVE_REPLAY_METRICS,
+  LIVE_REPLAY_PROOF,
   PRICING_TIERS,
   SITE_URL,
   getAllBots,
@@ -63,6 +65,7 @@ function renderLayout(opts: {
         <a class="brand" href="/">AI Traffic Gravity</a>
         <nav class="site-nav" aria-label="Primary navigation">
           <a href="/bots/">Bot Registry</a>
+          <a href="/live/">Live</a>
           <a href="/docs/">Docs</a>
           <a href="/#pricing">Pricing</a>
           <a href="/#faq">FAQ</a>
@@ -210,6 +213,45 @@ function main() {
     }),
   );
 
+  // 5. Public /live dogfooding transparency page (honest replay baseline)
+  const lm = LIVE_REPLAY_METRICS;
+  const lp = LIVE_REPLAY_PROOF;
+  writePage(
+    'live/index.html',
+    renderLayout({
+      title: 'Live Transparency Baseline — AI Traffic Gravity',
+      description:
+        'Cookieless AI crawler verification metrics, spoofed user-agent counts, Dark AI sample confidence, and zero-raw-IP proof.',
+      canonicalPath: '/live/',
+      jsonLd: [getOrganizationJsonLd()],
+      body: `
+        <section class="hero"><div class="container">
+          <p class="meta-line"><span class="pill pill-warning">${escapeHtml(lp.modeLabel)}</span></p>
+          <h1>Edge verification transparency, zero raw IPs.</h1>
+          <p>Strictly validated against MetricsResponseSchema from the reproducible 500-event replay baseline.</p>
+          <div class="actions">
+            <a class="btn-primary" href="/docs/sdks/quickstart/">Install MIT SDK</a>
+            <a class="btn-secondary" href="/bots/">Inspect ${bots.length} Crawler Feeds</a>
+          </div>
+        </div></section>
+        <section class="section"><div class="container"><div class="kpi-grid">
+          <article class="card"><p class="kpi-label">Verified Bot Hits</p><p class="kpi-val mono tabular-nums">${lp.verifiedBots}</p><p class="meta-line"><span class="pill pill-verified">${lm.verifiedPct.toFixed(1)}% verified</span></p></article>
+          <article class="card"><p class="kpi-label">Spoofed UA Attempts</p><p class="kpi-val mono tabular-nums">${lm.spoofedHits}</p><p class="meta-line"><span class="pill pill-spoofer">Untrusted IP / ASN</span></p></article>
+          <article class="card"><p class="kpi-label">Human AI Referrals</p><p class="kpi-val mono tabular-nums">${lm.humanAiReferrals}</p><p class="meta-line">Crawl-to-refer ${lm.crawlToReferRatio?.toFixed(1) ?? '—'}:1</p></article>
+          <article class="card"><p class="kpi-label">Dark AI Candidates</p><p class="kpi-val mono tabular-nums">${lp.darkAiCandidates}</p><p class="meta-line">Sample confidence ${lp.darkAiSampleConfidence.toFixed(2)}</p></article>
+        </div></div></section>
+        <section class="section"><div class="container">
+          <h2>Operator breakdown (${lp.acceptedEvents} replayed events)</h2>
+          <p class="section-sub">Archived in ${lp.r2PutBatches} batched gzip JSONL writes with ${lp.rawIpLeaks} raw IP leaks.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Token</th><th>Operator</th><th>Verified</th><th>Spoofed</th><th>Human Referrals</th><th>Dark AI Est.</th><th>Avg Status</th></tr></thead>
+            <tbody>${lm.byEngine.map((eng) => `<tr><td class="mono">${escapeHtml(eng.engine)}</td><td>${escapeHtml(eng.operator)}</td><td class="mono tabular-nums">${eng.verifiedCrawls}</td><td class="mono tabular-nums">${eng.spoofedAttempts}</td><td class="mono tabular-nums">${eng.humanReferrals}</td><td class="mono tabular-nums">${eng.darkAiEstimated}</td><td class="mono tabular-nums">${eng.avgStatus}</td></tr>`).join('')}</tbody>
+          </table></div>
+        </div></section>
+      `,
+    }),
+  );
+
   // Verify every emitted HTML page
   const htmlFiles: string[] = [];
   const walk = (dir: string) => {
@@ -279,6 +321,8 @@ function main() {
     assert.ok(seenTypes.has(expectedType), `missing JSON-LD type ${expectedType}`);
   }
   assert.equal(bots.length, 15, `expected 15 programmatic bot pages, got ${bots.length}`);
+  assert.ok(fs.existsSync(path.join(distDir, 'live', 'index.html')), 'missing live/index.html');
+  assert.equal(htmlFiles.length, 20, `expected 20 static HTML pages, got ${htmlFiles.length}`);
 
   console.log(
     JSON.stringify(

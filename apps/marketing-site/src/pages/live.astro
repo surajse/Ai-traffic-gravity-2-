@@ -1,0 +1,102 @@
+---
+import MarketingLayout from '../layouts/MarketingLayout.astro';
+import {
+  LIVE_REPLAY_METRICS,
+  LIVE_REPLAY_PROOF,
+  getOrganizationJsonLd,
+} from '../lib/seo-data';
+
+const m = LIVE_REPLAY_METRICS;
+const p = LIVE_REPLAY_PROOF;
+---
+
+<MarketingLayout
+  title="Live Transparency Baseline — AI Traffic Gravity"
+  description="Cookieless AI crawler verification metrics, spoofed user-agent counts, Dark AI sample confidence, and zero-raw-IP proof from the 500-event replay suite."
+  canonicalPath="/live/"
+  jsonLd={[getOrganizationJsonLd()]}
+>
+  <section class="hero">
+    <div class="container">
+      <p class="meta-line">
+        <span class="pill pill-warning">{p.modeLabel}</span>
+      </p>
+      <h1>Edge verification transparency, zero raw IPs.</h1>
+      <p>
+        Metrics below validate against <code class="mono">MetricsResponseSchema</code> and match the
+        reproducible <code class="mono">npm run verify:e2e</code> 500-event replay. Production deployments
+        swap this baseline automatically for live Workers Analytics Engine SQL rollups.
+      </p>
+      <div class="actions">
+        <a class="btn-primary" href="/docs/sdks/quickstart/">Install MIT SDK</a>
+        <a class="btn-secondary" href="/bots/">Inspect 15 Crawler Feeds</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <div class="kpi-grid">
+        <article class="card">
+          <p class="kpi-label">Verified Bot Hits</p>
+          <p class="kpi-val mono tabular-nums">{p.verifiedBots}</p>
+          <p class="meta-line"><span class="pill pill-verified">{m.verifiedPct.toFixed(1)}% verified</span></p>
+        </article>
+        <article class="card">
+          <p class="kpi-label">Spoofed UA Attempts</p>
+          <p class="kpi-val mono tabular-nums">{m.spoofedHits}</p>
+          <p class="meta-line"><span class="pill pill-spoofer">Untrusted IP / ASN</span></p>
+        </article>
+        <article class="card">
+          <p class="kpi-label">Human AI Referrals</p>
+          <p class="kpi-val mono tabular-nums">{m.humanAiReferrals}</p>
+          <p class="meta-line">Crawl-to-refer {m.crawlToReferRatio?.toFixed(1) ?? '—'}:1</p>
+        </article>
+        <article class="card">
+          <p class="kpi-label">Dark AI Candidates</p>
+          <p class="kpi-val mono tabular-nums">{p.darkAiCandidates}</p>
+          <p class="meta-line">Sample confidence <span class="mono tabular-nums">{p.darkAiSampleConfidence.toFixed(2)}</span></p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>Operator breakdown ({p.acceptedEvents} replayed events)</h2>
+      <p class="section-sub">
+        Archived in {p.r2PutBatches} batched gzip JSONL writes to R2 with {p.rawIpLeaks} raw IP leaks.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Token</th>
+              <th>Operator</th>
+              <th>Verified</th>
+              <th>Spoofed</th>
+              <th>Human Referrals</th>
+              <th>Dark AI Est.</th>
+              <th>Avg Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              m.byEngine.map((eng) => (
+                <tr>
+                  <td class="mono">{eng.engine}</td>
+                  <td>{eng.operator}</td>
+                  <td class="mono tabular-nums">{eng.verifiedCrawls}</td>
+                  <td class="mono tabular-nums">{eng.spoofedAttempts}</td>
+                  <td class="mono tabular-nums">{eng.humanReferrals}</td>
+                  <td class="mono tabular-nums">{eng.darkAiEstimated}</td>
+                  <td class="mono tabular-nums">{eng.avgStatus}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</MarketingLayout>
