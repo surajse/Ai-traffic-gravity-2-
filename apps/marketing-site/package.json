@@ -1,0 +1,20 @@
+{
+  "name": "@aitrafficgravity/marketing-site",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "verify:static": "npx --yes tsx scripts/build-static-verify.ts"
+  },
+  "dependencies": {
+    "@aitrafficgravity/bot-registry": "workspace:*",
+    "@aitrafficgravity/policy": "workspace:*",
+    "@aitrafficgravity/shared-types": "workspace:*",
+    "@astrojs/starlight": "^0.32.0",
+    "astro": "^5.1.0"
+  }
+}

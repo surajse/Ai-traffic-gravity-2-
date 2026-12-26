@@ -1,0 +1,74 @@
+---
+import MarketingLayout from '../../layouts/MarketingLayout.astro';
+import { getAllBots, getBotSeoSnippet } from '../../lib/seo-data';
+
+export function getStaticPaths() {
+  return getAllBots().map((bot) => ({
+    params: { slug: bot.id },
+    props: { bot },
+  }));
+}
+
+const { bot } = Astro.props;
+const seo = getBotSeoSnippet(bot);
+---
+
+<MarketingLayout
+  title={`${bot.token} (${bot.operator}) IP Ranges & Verification Guide`}
+  description={`${bot.description} Official JSON feed, ASN (${bot.asnOrg}), sample CIDRs, and robots.txt / Cloudflare WAF snippets.`}
+  canonicalPath={`/bots/${bot.id}/`}
+  jsonLd={[seo.jsonLd]}
+>
+  <section class="hero">
+    <div class="container">
+      <p class="meta-line">
+        <a href="/bots/">Bot Registry</a> · {bot.operator} · {bot.intent}
+      </p>
+      <h1 class="mono">{bot.token}</h1>
+      <p>{bot.description}</p>
+      <div class="actions">
+        <a class="btn-primary" href="/docs/sdks/quickstart/">Verify with MIT SDK</a>
+        <a class="btn-secondary" href={bot.officialFeedUrl} rel="noopener noreferrer">
+          Official IP Feed
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container grid-bento">
+      <article class="card col-6">
+        <h2>Network identity</h2>
+        <p class="meta-line">ASN: <span class="mono">{bot.asnOrg}</span></p>
+        <p class="meta-line">
+          Web Bot Auth (Ed25519): {bot.signatureAgentSupported ? 'Supported' : 'IP/CIDR only'}
+        </p>
+        <p class="meta-line">Default policy: <span class="mono">{bot.defaultPolicy}</span></p>
+        <h3 style="margin-top:20px;font-size:15px;">Sample CIDR prefixes</h3>
+        <pre class="code-block"><code>{bot.sampleCidrs.join('\n')}</code></pre>
+      </article>
+      <article class="card col-6">
+        <h2>Recommended robots.txt</h2>
+        <pre class="code-block"><code>{seo.robotsTxt}</code></pre>
+        <h3 style="margin-top:20px;font-size:15px;">Cloudflare WAF block snippet</h3>
+        <pre class="code-block"><code>{seo.cloudflareWaf}</code></pre>
+      </article>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>Verification FAQ</h2>
+      <div class="grid-bento">
+        {
+          seo.faqs.map((faq) => (
+            <article class="card col-6">
+              <h3>{faq.question}</h3>
+              <p class="meta-line">{faq.answer}</p>
+            </article>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+</MarketingLayout>

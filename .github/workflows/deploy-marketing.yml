@@ -1,0 +1,51 @@
+name: Deploy Static Marketing Site (Hostinger Business)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/marketing-site/**'
+      - 'packages/bot-registry/**'
+      - 'packages/policy/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    # Manual environment gate prevents accidental production uploads.
+    environment: production-marketing
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Verify open-core boundaries
+        run: node scripts/check-oss-boundaries.mjs
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build static Astro + Starlight site
+        run: pnpm --filter @aitrafficgravity/marketing-site build
+
+      - name: Upload static dist via SFTP (Hostinger Business)
+        if: ${{ vars.ENABLE_HOSTINGER_SFTP == 'true' }}
+        uses: wlixcc/SFTP-Deploy-Action@v1.2.6
+        with:
+          server: ${{ secrets.HOSTINGER_SFTP_HOST }}
+          port: ${{ secrets.HOSTINGER_SFTP_PORT }}
+          username: ${{ secrets.HOSTINGER_SFTP_USER }}
+          ssh_private_key: ${{ secrets.HOSTINGER_SFTP_SSH_KEY }}
+          local_path: 'apps/marketing-site/dist/*'
+          remote_path: '/public_html/'
+          args: '-o StrictHostKeyChecking=yes'

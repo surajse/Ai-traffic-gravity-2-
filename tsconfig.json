@@ -25,9 +25,12 @@
       "@aitrafficgravity/shared-types": ["./packages/shared-types/src/index.ts"],
       "@aitrafficgravity/bot-registry": ["./packages/bot-registry/src/index.ts"],
       "@aitrafficgravity/verifier": ["./packages/verifier/src/index.ts"],
-      "@aitrafficgravity/policy": ["./packages/policy/src/index.ts"]
+      "@aitrafficgravity/policy": ["./packages/policy/src/index.ts"],
+      "@aitrafficgravity/sdk-cloudflare": ["./packages/sdk-cloudflare/src/index.ts"],
+      "@aitrafficgravity/sdk-nextjs": ["./packages/sdk-nextjs/src/index.ts"],
+      "@aitrafficgravity/sdk-node": ["./packages/sdk-node/src/index.ts"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", "apps/marketing-site"]
 }

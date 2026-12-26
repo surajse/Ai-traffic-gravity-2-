@@ -1,0 +1,50 @@
+---
+title: MIT SDK Quickstart
+description: Install lightweight, fail-open Cloudflare Workers, Next.js, and Node.js SDKs.
+---
+
+All three official SDKs are MIT-licensed, under 150 lines each, non-blocking, fail-open, and enforce
+a strict `500 ms` `AbortController` timeout. Raw client IP addresses are never transmitted.
+
+## Cloudflare Workers (`@aitrafficgravity/sdk-cloudflare`)
+
+```ts
+import { trackCloudflareRequest } from '@aitrafficgravity/sdk-cloudflare';
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    const start = Date.now();
+    const response = await handleRequest(request);
+    trackCloudflareRequest(
+      ctx,
+      { apiKey: env.ATG_API_KEY, dailyIpSalt: env.ATG_DAILY_IP_SALT },
+      { request, status: response.status, latencyMs: Date.now() - start },
+    );
+    return response;
+  },
+};
+```
+
+## Next.js Middleware (`@aitrafficgravity/sdk-nextjs`)
+
+```ts
+import { trackNextjsRequest } from '@aitrafficgravity/sdk-nextjs';
+
+trackNextjsRequest(
+  { apiKey: process.env.ATG_API_KEY ?? '', dailyIpSalt: process.env.ATG_DAILY_IP_SALT ?? '' },
+  request,
+  { status: 200 },
+);
+```
+
+## Node.js HTTP (`@aitrafficgravity/sdk-node`)
+
+```ts
+import { trackNodeRequest } from '@aitrafficgravity/sdk-node';
+
+trackNodeRequest(
+  { apiKey: process.env.ATG_API_KEY ?? '', dailyIpSalt: process.env.ATG_DAILY_IP_SALT ?? '' },
+  req,
+  { status: res.statusCode },
+);
+```

@@ -33,9 +33,9 @@
 - [x] Empirical `npm run verify:e2e` 500-event replay (5 batched R2 PUTs, 0 raw IP leaks, Dark AI confidence `0.77`) + Playwright browser verification
 
 ## Week 5 — SDKs, CLI & Hostinger Marketing Site
-- [ ] MIT SDKs (`sdk-cloudflare`, `sdk-nextjs`, `sdk-node`) under 150 lines, fail-open, `500 ms` abort timeout
-- [ ] Astro + Starlight marketing site & docs on Hostinger Business (`aitrafficgravity.com`, `docs.aitrafficgravity.com`) with GitHub Actions SFTP deploy
-- [ ] Programmatic SEO `/bots/<bot-name>` reference pages + `JSON-LD` (`SoftwareApplication`, `FAQPage`, `Organization`)
+- [x] MIT SDKs (`sdk-cloudflare`, `sdk-nextjs`, `sdk-node`) under 150 lines (`110`/`114`/`120`), fail-open, `500 ms` abort timeout, trusted IP headers + Web Crypto SHA-256 daily salt
+- [x] Astro + Starlight marketing site & docs on Hostinger Business (`apps/marketing-site`, `output: 'static'`) with gated `.github/workflows/deploy-marketing.yml` SFTP deploy template
+- [x] Programmatic SEO `/bots/<bot-name>` reference pages (`15` crawlers) + valid `JSON-LD` (`SoftwareApplication`, `FAQPage`, `Organization`)
 
 ## Week 6 — Hardening & Public Launch
 - [ ] Hostile cross-model security review (`/hostile-review` on separate model family)

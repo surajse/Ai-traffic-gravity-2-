@@ -1,0 +1,15 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "baseUrl": ".",
+    "paths": {
+      "@aitrafficgravity/shared-types": ["../../packages/shared-types/src/index.ts"],
+      "@aitrafficgravity/bot-registry": ["../../packages/bot-registry/src/index.ts"],
+      "@aitrafficgravity/policy": ["../../packages/policy/src/index.ts"]
+    }
+  },
+  "include": [".astro/types.d.ts", "src/**/*", "scripts/**/*"],
+  "exclude": ["dist"]
+}

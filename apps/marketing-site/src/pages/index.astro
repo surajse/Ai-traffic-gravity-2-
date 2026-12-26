@@ -1,0 +1,115 @@
+---
+import MarketingLayout from '../layouts/MarketingLayout.astro';
+import {
+  HOME_FAQS,
+  PRICING_TIERS,
+  getAllBots,
+  getFaqJsonLd,
+  getOrganizationJsonLd,
+  getSoftwareApplicationJsonLd,
+} from '../lib/seo-data';
+
+const bots = getAllBots();
+const jsonLd = [
+  getOrganizationJsonLd(),
+  getSoftwareApplicationJsonLd(),
+  getFaqJsonLd(HOME_FAQS),
+];
+---
+
+<MarketingLayout
+  title="AI Traffic Gravity — Verified AI Bot Observability & Attribution"
+  description="Open-source, edge-native AI bot verification, Dark AI referral attribution, and robots.txt/WAF/RSL policy control. MIT SDKs with <1.5 ms p99 CPU overhead."
+  canonicalPath="/"
+  jsonLd={jsonLd}
+>
+  <section class="hero">
+    <div class="container">
+      <p class="meta-line">Open-source edge observability · MIT SDKs · AGPLv3 self-hostable core</p>
+      <h1>Verify every AI crawler before it reaches your origin.</h1>
+      <p>
+        Separate real OpenAI, Google, Perplexity, and Anthropic traffic from spoofed user agents,
+        measure human AI referrals without cookies, and ship clean robots.txt, WAF, and RSL rules.
+      </p>
+      <div class="actions">
+        <a class="btn-primary" href="/docs/sdks/quickstart/">Read SDK Quickstart</a>
+        <a class="btn-secondary" href="/bots/">Browse {bots.length} Verified Crawlers</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>Built for strict edge latency and privacy budgets</h2>
+      <p class="section-sub">
+        Pre-compiled radix CIDR checks, Web Bot Auth signatures, and zero raw IP persistence.
+      </p>
+      <div class="grid-bento">
+        <article class="card col-7">
+          <h3>01. Dual-Stack Verification at the Edge</h3>
+          <p class="meta-line">
+            Compiles official JSON IPv4 and IPv6 CIDR feeds once at isolate startup, paired with
+            optional Ed25519 Signature-Agent checks to catch spoofed User-Agent traffic.
+          </p>
+        </article>
+        <article class="card card-subtle col-5">
+          <h3>02. Fail-Open MIT SDKs</h3>
+          <p class="meta-line">
+            Cloudflare Workers, Next.js, and Node.js adapters stay under 150 lines each with a strict
+            500 ms abort timeout and daily-salted SHA-256 IP hashing.
+          </p>
+        </article>
+        <article class="card card-subtle col-5">
+          <h3>03. Cookieless Referral &amp; Dark AI Attribution</h3>
+          <p class="meta-line">
+            Track crawl-to-refer ratios per AI operator without client trackers or third-party cookies.
+          </p>
+        </article>
+        <article class="card col-7">
+          <h3>04. Single-Source Policy &amp; RSL Exports</h3>
+          <p class="meta-line">
+            Generate matching robots.txt, Cloudflare WAF expressions, Nginx maps, and Really Simple
+            Licensing XML with accidental Googlebot-block protection.
+          </p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="pricing">
+    <div class="container">
+      <h2>Transparent USD pricing</h2>
+      <p class="section-sub">Self-host the AGPLv3 engine free forever, or use managed edge plans.</p>
+      <div class="pricing-grid">
+        {
+          PRICING_TIERS.map((tier) => (
+            <article class="card">
+              <h3>{tier.name}</h3>
+              <p class="mono tabular-nums" style="font-size:28px;font-weight:700;margin:8px 0;">
+                {tier.price}
+              </p>
+              <p class="meta-line">{tier.detail}</p>
+            </article>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="container">
+      <h2>Frequently asked questions</h2>
+      <p class="section-sub">Clear technical answers for SEO, security, and platform teams.</p>
+      <div class="grid-bento">
+        {
+          HOME_FAQS.map((item) => (
+            <article class="card col-6">
+              <h3>{item.question}</h3>
+              <p class="meta-line">{item.answer}</p>
+            </article>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+</MarketingLayout>

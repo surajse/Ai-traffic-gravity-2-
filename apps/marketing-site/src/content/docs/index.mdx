@@ -1,0 +1,20 @@
+---
+title: AI Traffic Gravity Documentation
+description: Edge-native AI bot verification, attribution, and policy control documentation.
+---
+
+AI Traffic Gravity is an open-source, edge-native telemetry engine built to verify AI crawlers,
+catch spoofed user agents, measure human AI referrals without cookies, and export matching
+`robots.txt`, Cloudflare WAF, Nginx, and Really Simple Licensing (`license.xml`) policies.
+
+## License Boundary
+
+- `packages/*` (`shared-types`, `bot-registry`, `verifier`, `policy`, `sdk-cloudflare`, `sdk-nextjs`, `sdk-node`, `cli`) → **MIT License**
+- `apps/ingest-worker`, `apps/api`, `apps/dashboard` → **AGPLv3**
+- `apps/marketing-site` → **MIT License**
+- `ee/*` → **Proprietary commercial license** (SSO/SCIM, white-label agency CNAME portals, audit logs)
+
+## Quick Links
+
+- [SDK Quickstart](/docs/sdks/quickstart/)
+- [AI Bot IP Registry](/bots/)

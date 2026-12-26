@@ -1,0 +1,59 @@
+---
+import MarketingLayout from '../../layouts/MarketingLayout.astro';
+import { getAllBots, getOrganizationJsonLd } from '../../lib/seo-data';
+
+const bots = getAllBots();
+---
+
+<MarketingLayout
+  title="AI Crawler & Bot IP Registry — AI Traffic Gravity"
+  description="Official IP ranges, intent classification, Web Bot Auth support, and policy snippets for 15 major AI crawlers."
+  canonicalPath="/bots/"
+  jsonLd={[getOrganizationJsonLd()]}
+>
+  <section class="hero">
+    <div class="container">
+      <p class="meta-line">MIT Bot Registry · {bots.length} tracked crawler tokens</p>
+      <h1>AI Crawler &amp; Official IP Registry</h1>
+      <p>
+        Reference data synced from official operator JSON feeds for verification, allow-listing, and
+        WAF spoofing protection.
+      </p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Crawler Token</th>
+              <th>Operator</th>
+              <th>Intent</th>
+              <th>Web Bot Auth</th>
+              <th>Default Policy</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              bots.map((bot) => (
+                <tr>
+                  <td>
+                    <a class="mono" href={`/bots/${bot.id}/`} style="color:#2563eb;font-weight:600;">
+                      {bot.token}
+                    </a>
+                  </td>
+                  <td>{bot.operator}</td>
+                  <td>{bot.intent}</td>
+                  <td>{bot.signatureAgentSupported ? 'Supported' : 'IP/CIDR only'}</td>
+                  <td class="mono">{bot.defaultPolicy}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</MarketingLayout>

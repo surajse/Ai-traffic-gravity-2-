@@ -7,6 +7,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export default defineConfig([
-    { ignores: ["apps/dashboard/dist/**", ".next/**"] },
+    { ignores: ["apps/dashboard/dist/**", "apps/marketing-site/dist/**", ".next/**"] },
     { extends: [...next] },
 ]);
