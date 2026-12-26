@@ -84,8 +84,10 @@ export interface BillingProvider {
 
 /**
  * Atomic storage contract mirroring Postgres:
- * `INSERT INTO webhook_events ... UNIQUE(external_event_id)` + `UPDATE subscriptions`
- * executed inside a single transaction.
+ * Implementations MUST insert into `webhook_events ... UNIQUE(external_event_id)
+ * ON CONFLICT (external_event_id) DO NOTHING` FIRST inside a single transaction,
+ * returning `'duplicate'` without mutating `subscriptions` if no row was inserted
+ * (prevents cross-org replay mutation under RLS).
  */
 export interface BillingWebhookStore {
   withTransaction<T>(

@@ -25,6 +25,7 @@
 - [x] Upstash Redis REST dashboard SQL cache (`300 s` TTL, `orgId`/`siteId` scoped) + fail-open per-key token-bucket rate limiter (`apps/api/src/cache.ts`)
 - [x] Polar.sh MoR `BillingProvider` adapter + `POST /v1/webhooks/polar` with Web Crypto HMAC-SHA256, replay window, `UNIQUE(external_event_id)` idempotency & billing FSM enforcement
 - [x] `infra/docker-compose.yml` single-org self-hosting bundle + runnable Node 22 server entrypoints + `.env.example` placeholders
+- [x] Week 3 `/hostile-review` (6 verified defects reproduced & fixed: composite tenant FKs + `NULLIF` RLS, auth/CORS/CSRF hardening, collision-free cache keys + monotonic Lua token bucket + bounded REST bodies, strict `v1,` webhook sigs + ISO date + required plan + HTTPS returnUrl, bounded Node server streaming/timeouts, Redis healthcheck + non-root containers)
 
 ## Week 4 — Production Dashboard & Policy Studio
 - [ ] `apps/dashboard` (AGPLv3): React + Vite + Tailwind + ECharts on Cloudflare Pages (Light default + Dark toggle)

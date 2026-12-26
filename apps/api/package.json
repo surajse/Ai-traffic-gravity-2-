@@ -7,7 +7,7 @@
   "main": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/api.test.ts src/db/db.test.ts src/week3.test.ts"
+    "test": "tsx --test src/api.test.ts src/db/db.test.ts src/week3.test.ts src/week3-hostile.test.ts"
   },
   "dependencies": {
     "@aitrafficgravity/shared-types": "workspace:*",

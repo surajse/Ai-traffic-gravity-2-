@@ -17,8 +17,8 @@ export * from './billing/polar';
 export * from './db/schema';
 export * from './db/tenant-repo';
 
-const MAX_REQUEST_BYTES = 4096;
-const MAX_WEBHOOK_BYTES = 64 * 1024;
+export const MAX_REQUEST_BYTES = 4096;
+export const MAX_WEBHOOK_BYTES = 64 * 1024;
 const TEXT_DECODER = new TextDecoder('utf-8', { fatal: false });
 
 const PublicAuditRequestSchema = z.object({
@@ -106,7 +106,7 @@ export function createApiApp(options: ApiAppOptions = {}) {
   });
 
   app.post('/v1/webhooks/polar', async (c) => {
-    if (!options.polarWebhookSecret || !options.billingStore) {
+    if (!options.polarWebhookSecret?.trim() || !options.billingStore) {
       return c.json(
         { error: 'Polar webhook processing is not configured.', code: 'server_misconfigured' },
         500,

@@ -10,6 +10,16 @@ export interface UpstashConfig {
 }
 
 export const DEFAULT_DASHBOARD_CACHE_TTL_SEC = 300;
+const MAX_UPSTASH_RESPONSE_BYTES = 1024 * 1024;
+const TEXT_DECODER = new TextDecoder('utf-8', { fatal: false });
+
+function encodeKeySegment(label: string, value: string): string {
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) {
+    throw new Error(`Cache key segment "${label}" must be non-empty.`);
+  }
+  return encodeURIComponent(normalized);
+}
 
 export function buildDashboardCacheKey(input: {
   orgId: string;
@@ -17,9 +27,11 @@ export function buildDashboardCacheKey(input: {
   range: string;
   queryTag?: string;
 }): string {
-  const safe = (v: string) => v.trim().toLowerCase().replace(/[^a-z0-9_:-]/g, '_');
-  const tag = input.queryTag ? `:${safe(input.queryTag)}` : '';
-  return `atg:dash:${safe(input.orgId)}:${safe(input.siteId)}:${safe(input.range)}${tag}`;
+  const orgSeg = encodeKeySegment('orgId', input.orgId);
+  const siteSeg = encodeKeySegment('siteId', input.siteId);
+  const rangeSeg = encodeKeySegment('range', input.range);
+  const tag = input.queryTag ? `:${encodeKeySegment('queryTag', input.queryTag)}` : '';
+  return `atg:dash:${orgSeg}:${siteSeg}:${rangeSeg}${tag}`;
 }
 
 export interface RedisCommandClient {
@@ -28,10 +40,45 @@ export interface RedisCommandClient {
   eval(script: string, keys: string[], args: (string | number)[]): Promise<unknown>;
 }
 
+async function readBoundedResponseText(res: Response, maxBytes: number): Promise<string> {
+  const declared = res.headers.get('content-length');
+  if (declared) {
+    const parsedLen = Number(declared);
+    if (Number.isFinite(parsedLen) && parsedLen > maxBytes) {
+      throw new Error(`Upstash REST response exceeds ${maxBytes} byte cap.`);
+    }
+  }
+  const reader = res.body?.getReader();
+  if (!reader) return '';
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error(`Upstash REST response exceeds ${maxBytes} byte cap.`);
+    }
+    chunks.push(value);
+  }
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return TEXT_DECODER.decode(combined);
+}
+
 export function createUpstashRestClient(config: UpstashConfig): RedisCommandClient {
   const baseUrl = config.restUrl.replace(/\/+$/, '');
   const fetchImpl = config.fetchImpl ?? fetch;
-  const timeoutMs = config.timeoutMs ?? 1000;
+  const timeoutMs = Number.isFinite(config.timeoutMs) && (config.timeoutMs ?? 0) > 0
+    ? Math.min(config.timeoutMs!, 5000)
+    : 1000;
 
   async function command(args: Array<string | number>): Promise<unknown> {
     const res = await fetchImpl(baseUrl, {
@@ -47,7 +94,8 @@ export function createUpstashRestClient(config: UpstashConfig): RedisCommandClie
     if (!res.ok) {
       throw new Error(`Upstash REST error HTTP ${res.status}`);
     }
-    const payload = (await res.json()) as { result?: unknown; error?: string };
+    const bodyText = await readBoundedResponseText(res, MAX_UPSTASH_RESPONSE_BYTES);
+    const payload = JSON.parse(bodyText) as { result?: unknown; error?: string };
     if (payload.error) {
       throw new Error(`Upstash command error: ${payload.error}`);
     }
@@ -60,7 +108,9 @@ export function createUpstashRestClient(config: UpstashConfig): RedisCommandClie
       return typeof result === 'string' ? result : null;
     },
     async set(key: string, value: string, ttlSeconds: number) {
-      const safeTtl = Math.max(1, Math.floor(ttlSeconds));
+      const safeTtl = Number.isFinite(ttlSeconds)
+        ? Math.max(1, Math.floor(ttlSeconds))
+        : DEFAULT_DASHBOARD_CACHE_TTL_SEC;
       await command(['SET', key, value, 'EX', safeTtl]);
     },
     async eval(script: string, keys: string[], args: Array<string | number>) {
@@ -124,7 +174,8 @@ if tokens == nil or lastTs == nil then
   lastTs = nowMs
 end
 
-local elapsed = math.max(0, nowMs - lastTs)
+local nextTs = math.max(lastTs, nowMs)
+local elapsed = nextTs - lastTs
 tokens = math.min(capacity, tokens + (elapsed * refillPerMs))
 
 local allowed = 0
@@ -133,10 +184,10 @@ if tokens >= cost then
   allowed = 1
 end
 
-redis.call('HMSET', key, 'tokens', tokens, 'ts', nowMs)
+redis.call('HSET', key, 'tokens', tokens, 'ts', nextTs)
 redis.call('EXPIRE', key, ttlSec)
 local msToFull = (capacity - tokens) / refillPerMs
-return { allowed, math.floor(tokens), math.ceil(nowMs + msToFull) }
+return { allowed, math.floor(tokens), math.ceil(nextTs + msToFull) }
 `;
 
 /**
@@ -153,11 +204,26 @@ export async function checkRateLimitTokenBucket(
     nowMs?: number;
   },
 ): Promise<RateLimitResult> {
-  const nowMs = input.nowMs ?? Date.now();
-  const capacity = Math.max(1, Math.floor(input.capacity));
-  const refillPerMs = Math.max(0.0001, input.refillPerSecond / 1000);
-  const cost = Math.max(1, Math.floor(input.cost ?? 1));
-  const ttlSec = Math.max(60, Math.ceil((capacity / input.refillPerSecond) * 2));
+  const nowMs =
+    typeof input.nowMs === 'number' && Number.isFinite(input.nowMs) && input.nowMs > 0
+      ? Math.floor(input.nowMs)
+      : Date.now();
+  const capacity =
+    typeof input.capacity === 'number' && Number.isFinite(input.capacity)
+      ? Math.max(1, Math.floor(input.capacity))
+      : 1;
+  const refillPerSecond =
+    typeof input.refillPerSecond === 'number' &&
+    Number.isFinite(input.refillPerSecond) &&
+    input.refillPerSecond > 0
+      ? input.refillPerSecond
+      : 0.1;
+  const refillPerMs = Math.max(0.0001, refillPerSecond / 1000);
+  const cost =
+    typeof input.cost === 'number' && Number.isFinite(input.cost)
+      ? Math.max(1, Math.floor(input.cost))
+      : 1;
+  const ttlSec = Math.max(60, Math.ceil((capacity / refillPerSecond) * 2));
 
   if (!client) {
     return {
@@ -168,19 +234,24 @@ export async function checkRateLimitTokenBucket(
     };
   }
 
+  const normalizedKey = /^[0-9a-f]{64}$/i.test(input.keyHashHex)
+    ? input.keyHashHex.toLowerCase()
+    : encodeKeySegment('keyHashHex', input.keyHashHex);
+
   try {
     const raw = await client.eval(
       TOKEN_BUCKET_LUA,
-      [`atg:rl:${input.keyHashHex.slice(0, 32).toLowerCase()}`],
+      [`atg:rl:${normalizedKey}`],
       [capacity, refillPerMs, nowMs, cost, ttlSec],
     );
     if (!Array.isArray(raw) || raw.length < 3) {
       throw new Error('Unexpected Redis EVAL token-bucket result');
     }
+    const resetMs = Number(raw[2]);
     return {
       allowed: Number(raw[0]) === 1,
       remaining: Math.max(0, Number(raw[1])),
-      resetAt: new Date(Number(raw[2])).toISOString(),
+      resetAt: new Date(Number.isFinite(resetMs) ? resetMs : nowMs + ttlSec * 1000).toISOString(),
     };
   } catch {
     return {

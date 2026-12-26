@@ -1,6 +1,7 @@
 import {
   boolean,
   date,
+  foreignKey,
   integer,
   jsonb,
   numeric,
@@ -56,25 +57,36 @@ export const sites = pgTable(
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [uniqueIndex('sites_org_domain_uq').on(t.orgId, t.domain)],
+  (t) => [
+    uniqueIndex('sites_org_domain_uq').on(t.orgId, t.domain),
+    uniqueIndex('sites_org_id_id_uq').on(t.orgId, t.id),
+  ],
 );
 
 /** Stores SHA-256 hex digest ONLY — raw ingestion keys are never stored. */
-export const apiKeys = pgTable('api_keys', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  orgId: uuid('org_id')
-    .notNull()
-    .references(() => orgs.id, { onDelete: 'cascade' }),
-  siteId: uuid('site_id')
-    .notNull()
-    .references(() => sites.id, { onDelete: 'cascade' }),
-  keyPrefix: text('key_prefix').notNull(),
-  keyHashHex: text('key_hash_hex').notNull().unique(),
-  label: text('label').notNull(),
-  active: boolean('active').notNull().default(true),
-  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id').notNull(),
+    keyPrefix: text('key_prefix').notNull(),
+    keyHashHex: text('key_hash_hex').notNull().unique(),
+    label: text('label').notNull(),
+    active: boolean('active').notNull().default(true),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.orgId, t.siteId],
+      foreignColumns: [sites.orgId, sites.id],
+      name: 'api_keys_org_site_fk',
+    }).onDelete('cascade'),
+  ],
+);
 
 export const subscriptions = pgTable('subscriptions', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -105,23 +117,30 @@ export const webhookEvents = pgTable('webhook_events', {
   processedAt: timestamp('processed_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
-export const policies = pgTable('policies', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  orgId: uuid('org_id')
-    .notNull()
-    .references(() => orgs.id, { onDelete: 'cascade' }),
-  siteId: uuid('site_id')
-    .notNull()
-    .unique()
-    .references(() => sites.id, { onDelete: 'cascade' }),
-  rslRatePer1kUsd: numeric('rsl_rate_per_1k_usd', { precision: 10, scale: 4 })
-    .notNull()
-    .default('0'),
-  blockSpoofers: boolean('block_spoofers').notNull().default(true),
-  serveMarkdownToRetrieval: boolean('serve_markdown_to_retrieval').notNull().default(false),
-  rulesJson: jsonb('rules_json').$type<Record<string, unknown>>().notNull().default({}),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const policies = pgTable(
+  'policies',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id').notNull().unique(),
+    rslRatePer1kUsd: numeric('rsl_rate_per_1k_usd', { precision: 10, scale: 4 })
+      .notNull()
+      .default('0'),
+    blockSpoofers: boolean('block_spoofers').notNull().default(true),
+    serveMarkdownToRetrieval: boolean('serve_markdown_to_retrieval').notNull().default(false),
+    rulesJson: jsonb('rules_json').$type<Record<string, unknown>>().notNull().default({}),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.orgId, t.siteId],
+      foreignColumns: [sites.orgId, sites.id],
+      name: 'policies_org_site_fk',
+    }).onDelete('cascade'),
+  ],
+);
 
 export const dailySiteRollups = pgTable(
   'daily_site_rollups',
@@ -130,9 +149,7 @@ export const dailySiteRollups = pgTable(
     orgId: uuid('org_id')
       .notNull()
       .references(() => orgs.id, { onDelete: 'cascade' }),
-    siteId: uuid('site_id')
-      .notNull()
-      .references(() => sites.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id').notNull(),
     day: date('day').notNull(),
     totalBotHits: integer('total_bot_hits').notNull().default(0),
     verifiedHits: integer('verified_hits').notNull().default(0),
@@ -141,7 +158,14 @@ export const dailySiteRollups = pgTable(
     darkAiEstimated: integer('dark_ai_estimated').notNull().default(0),
     attributedRevenueCents: integer('attributed_revenue_cents').notNull().default(0),
   },
-  (t) => [uniqueIndex('daily_site_rollups_org_site_day_uq').on(t.orgId, t.siteId, t.day)],
+  (t) => [
+    uniqueIndex('daily_site_rollups_org_site_day_uq').on(t.orgId, t.siteId, t.day),
+    foreignKey({
+      columns: [t.orgId, t.siteId],
+      foreignColumns: [sites.orgId, sites.id],
+      name: 'daily_site_rollups_org_site_fk',
+    }).onDelete('cascade'),
+  ],
 );
 
 /** Every tenant-owned table that MUST enforce forced Postgres RLS. */

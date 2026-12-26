@@ -38,8 +38,8 @@ test('0001_init_rls.sql enables and forces org_id RLS on every tenant table', ()
     );
     const col = table === 'orgs' ? 'id' : 'org_id';
     assert.ok(
-      sql.includes(`${col} = current_setting('app.current_org_id', true)::uuid`),
-      `missing current_setting org isolation predicate for ${table}`,
+      sql.includes(`${col} = NULLIF(current_setting('app.current_org_id', true), '')::uuid`),
+      `missing NULLIF-guarded current_setting org isolation predicate for ${table}`,
     );
   }
   assert.ok(sql.includes('external_event_id text NOT NULL UNIQUE'));

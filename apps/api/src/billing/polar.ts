@@ -70,7 +70,10 @@ const PolarWebhookPayloadSchema = z.object({
     'subscription.revoked',
     'order.paid',
   ]),
-  timestamp: z.string().min(1),
+  timestamp: z
+    .string()
+    .min(1)
+    .refine((val) => Number.isFinite(Date.parse(val)), 'timestamp must be a valid ISO-8601 date.'),
   data: z.object({
     id: z.string().min(1).max(256).optional(),
     metadata: z.object({
@@ -125,27 +128,47 @@ export function createPolarBillingProvider(options: { checkoutBaseUrl?: string }
         return { valid: false, reason: 'Missing webhook signature or timestamp header.' };
       }
 
-      if (!/^\d+$/.test(rawTimestamp)) {
+      if (webhookId && (webhookId.length > 256 || /[\s\x00-\x1f\x7f]/.test(webhookId))) {
+        return { valid: false, reason: 'Invalid webhook-id header format.' };
+      }
+
+      if (!/^\d{1,12}$/.test(rawTimestamp)) {
         return { valid: false, reason: 'Invalid webhook timestamp format.' };
       }
       const tsNum = Number(rawTimestamp);
+      if (!Number.isSafeInteger(tsNum)) {
+        return { valid: false, reason: 'Invalid webhook timestamp value.' };
+      }
       const currentSec = nowSec ?? Math.floor(Date.now() / 1000);
       if (Math.abs(currentSec - tsNum) > MAX_WEBHOOK_AGE_SEC) {
         return { valid: false, reason: 'Webhook timestamp is outside the 5-minute replay window.' };
       }
 
-      // Support comma/space-separated signatures formatted as `v1,<hex>` or plain hex
-      const candidates = rawSigHeader
-        .split(/[\s,]+/)
-        .map((part) => part.trim().toLowerCase())
-        .filter((part) => /^[0-9a-f]{64}$/.test(part));
+      // Accept Standard Webhooks `v1,<hex>` tokens (space-separated for key rotation) or plain 64-char hex.
+      // Reject unknown version prefixes such as `v0,<hex>` or `v2,<hex>`.
+      const candidates: string[] = [];
+      for (const token of rawSigHeader.split(/\s+/)) {
+        const trimmed = token.trim();
+        if (!trimmed) continue;
+        if (trimmed.startsWith('v1,')) {
+          const hex = trimmed.slice(3).toLowerCase();
+          if (/^[0-9a-f]{64}$/.test(hex)) candidates.push(hex);
+        } else if (/^[0-9a-f]{64}$/i.test(trimmed)) {
+          candidates.push(trimmed.toLowerCase());
+        }
+      }
 
       if (candidates.length === 0) {
-        return { valid: false, reason: 'No valid HMAC-SHA256 hex digest found in signature header.' };
+        return { valid: false, reason: 'No valid v1 HMAC-SHA256 hex digest found in signature header.' };
       }
 
       const expectedHex = await computePolarHmacHex(rawBody, rawTimestamp, trimmedSecret, webhookId);
-      const matched = candidates.some((candidate) => timingSafeEqualHex(candidate, expectedHex));
+      let matched = false;
+      for (const candidate of candidates) {
+        if (timingSafeEqualHex(candidate, expectedHex)) {
+          matched = true;
+        }
+      }
       return matched
         ? { valid: true }
         : { valid: false, reason: 'Webhook HMAC signature mismatch.' };
@@ -154,7 +177,13 @@ export function createPolarBillingProvider(options: { checkoutBaseUrl?: string }
     parseWebhook(rawBody: string): ParsedProviderWebhook {
       const json: unknown = JSON.parse(rawBody);
       const payload = PolarWebhookPayloadSchema.parse(json);
-      const plan: PlanTier = payload.data.metadata.plan ?? 'pro';
+      const isTermination =
+        payload.type === 'subscription.canceled' || payload.type === 'subscription.revoked';
+      const rawPlan = payload.data.metadata.plan;
+      if (!isTermination && !rawPlan) {
+        throw new Error('metadata.plan is required for non-termination subscription events.');
+      }
+      const plan: PlanTier = isTermination ? 'free' : rawPlan!;
       const event: BillingEvent = {
         externalEventId: payload.id,
         type: mapPolarEventToBillingType(payload),
@@ -170,10 +199,20 @@ export function createPolarBillingProvider(options: { checkoutBaseUrl?: string }
     },
 
     async createCheckoutUrl({ orgId, plan, returnUrl }): Promise<string> {
+      const parsedReturn = new URL(returnUrl);
+      const isLocalHttp =
+        parsedReturn.protocol === 'http:' &&
+        (parsedReturn.hostname === 'localhost' || parsedReturn.hostname === '127.0.0.1');
+      if (parsedReturn.protocol !== 'https:' && !isLocalHttp) {
+        throw new Error('Checkout returnUrl must use https:// (or http:// on localhost).');
+      }
       const url = new URL(checkoutBaseUrl);
+      if (url.protocol !== 'https:') {
+        throw new Error('Checkout base URL must use https://.');
+      }
       url.searchParams.set('plan', plan);
       url.searchParams.set('org_id', orgId);
-      url.searchParams.set('return_url', returnUrl);
+      url.searchParams.set('return_url', parsedReturn.href);
       return url.href;
     },
   };
