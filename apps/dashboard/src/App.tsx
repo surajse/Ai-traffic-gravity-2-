@@ -68,6 +68,15 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!selectedBot) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedBot(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedBot]);
+
   function toggleTheme() {
     setIsDark((prev) => {
       const next = !prev;
@@ -382,36 +391,47 @@ export function App() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {bundle.apiKeys.map((k) => (
-                        <tr key={k.id}>
-                          <td className="px-5 py-3 font-medium text-slate-900 dark:text-slate-100">
-                            {k.label}
-                          </td>
-                          <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-300">
-                            {k.prefix}…
-                          </td>
-                          <td className="px-4 py-3 font-mono text-slate-500 dark:text-slate-400">
-                            {k.hashPreview}
-                          </td>
-                          <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-300">
-                            {k.siteDomain}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                                k.status === 'Active'
-                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                              }`}
-                            >
-                              {k.status}
-                            </span>
-                          </td>
-                          <td className="px-5 py-3 text-right font-mono text-slate-500 dark:text-slate-400">
-                            {k.lastUsed}
+                      {bundle.apiKeys.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="px-5 py-6 text-center text-xs text-slate-500 dark:text-slate-400"
+                          >
+                            Connected to live /v1/metrics — manage ingestion keys via the authenticated control plane API.
                           </td>
                         </tr>
-                      ))}
+                      ) : (
+                        bundle.apiKeys.map((k) => (
+                          <tr key={k.id}>
+                            <td className="px-5 py-3 font-medium text-slate-900 dark:text-slate-100">
+                              {k.label}
+                            </td>
+                            <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-300">
+                              {k.prefix}…
+                            </td>
+                            <td className="px-4 py-3 font-mono text-slate-500 dark:text-slate-400">
+                              {k.hashPreview}
+                            </td>
+                            <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-300">
+                              {k.siteDomain}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                  k.status === 'Active'
+                                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                                }`}
+                              >
+                                {k.status}
+                              </span>
+                            </td>
+                            <td className="px-5 py-3 text-right font-mono text-slate-500 dark:text-slate-400">
+                              {k.lastUsed}
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>

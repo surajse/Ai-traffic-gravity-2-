@@ -2,22 +2,27 @@ name: Deploy Static Marketing Site (Hostinger Business)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'apps/marketing-site/**'
-      - 'packages/bot-registry/**'
-      - 'packages/policy/**'
+    inputs:
+      confirm_deploy:
+        description: 'Type DEPLOY to confirm static upload to Hostinger Business'
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: deploy-marketing-production
+  cancel-in-progress: false
+
 jobs:
   build-and-deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_deploy == 'DEPLOY' }}
     runs-on: ubuntu-latest
     # Manual environment gate prevents accidental production uploads.
     environment: production-marketing
     steps:
+      # TODO: Pin action tags to immutable 40-char commit SHAs before enabling in production.
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
@@ -38,14 +43,36 @@ jobs:
       - name: Build static Astro + Starlight site
         run: pnpm --filter @aitrafficgravity/marketing-site build
 
-      - name: Upload static dist via SFTP (Hostinger Business)
+      - name: Upload static dist via OpenSSH SFTP (Hostinger Business)
         if: ${{ vars.ENABLE_HOSTINGER_SFTP == 'true' }}
-        uses: wlixcc/SFTP-Deploy-Action@v1.2.6
-        with:
-          server: ${{ secrets.HOSTINGER_SFTP_HOST }}
-          port: ${{ secrets.HOSTINGER_SFTP_PORT }}
-          username: ${{ secrets.HOSTINGER_SFTP_USER }}
-          ssh_private_key: ${{ secrets.HOSTINGER_SFTP_SSH_KEY }}
-          local_path: 'apps/marketing-site/dist/*'
-          remote_path: '/public_html/'
-          args: '-o StrictHostKeyChecking=yes'
+        env:
+          SFTP_HOST: ${{ secrets.HOSTINGER_SFTP_HOST }}
+          SFTP_PORT: ${{ secrets.HOSTINGER_SFTP_PORT }}
+          SFTP_USER: ${{ secrets.HOSTINGER_SFTP_USER }}
+          SFTP_SSH_KEY: ${{ secrets.HOSTINGER_SFTP_SSH_KEY }}
+          SFTP_KNOWN_HOSTS: ${{ secrets.HOSTINGER_SFTP_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$SFTP_PORT" =~ ^[0-9]+$ ]]; then
+            echo "Invalid HOSTINGER_SFTP_PORT" >&2
+            exit 1
+          fi
+          if [[ -z "$SFTP_HOST" || -z "$SFTP_USER" || -z "$SFTP_SSH_KEY" || -z "$SFTP_KNOWN_HOSTS" ]]; then
+            echo "Missing required Hostinger SFTP secrets (including HOSTINGER_SFTP_KNOWN_HOSTS)" >&2
+            exit 1
+          fi
+          umask 077
+          mkdir -p "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$SFTP_SSH_KEY" > "$RUNNER_TEMP/ssh/id_ed25519"
+          printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
+          sftp -b - \
+            -i "$RUNNER_TEMP/ssh/id_ed25519" \
+            -P "$SFTP_PORT" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/ssh/known_hosts" \
+            -o IdentitiesOnly=yes \
+            "${SFTP_USER}@${SFTP_HOST}" <<'BATCH'
+          cd /public_html
+          put -r apps/marketing-site/dist/* .
+          BATCH
+          rm -rf "$RUNNER_TEMP/ssh"

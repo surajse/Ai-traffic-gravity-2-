@@ -5,11 +5,15 @@ import { fileURLToPath } from 'node:url';
 import {
   HOME_FAQS,
   PRICING_TIERS,
+  SITE_URL,
   getAllBots,
   getBotSeoSnippet,
   getFaqJsonLd,
   getOrganizationJsonLd,
   getSoftwareApplicationJsonLd,
+  normalizeCanonicalPath,
+  safeHttpsUrl,
+  serializeJsonLd,
 } from '../src/lib/seo-data';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -33,12 +37,9 @@ function renderLayout(opts: {
   jsonLd: Array<Record<string, unknown>>;
   body: string;
 }): string {
-  const canonicalUrl = `https://aitrafficgravity.com${opts.canonicalPath}`;
+  const canonicalUrl = `${SITE_URL}${normalizeCanonicalPath(opts.canonicalPath)}`;
   const jsonLdScripts = opts.jsonLd
-    .map(
-      (entry) =>
-        `<script type="application/ld+json">${JSON.stringify(entry).replaceAll('<', '\\u003c')}</script>`,
-    )
+    .map((entry) => `<script type="application/ld+json">${serializeJsonLd(entry)}</script>`)
     .join('\n');
 
   return `<!doctype html>
@@ -82,7 +83,8 @@ function renderLayout(opts: {
 }
 
 function writePage(relPath: string, html: string) {
-  const fullPath = path.join(distDir, relPath);
+  const fullPath = path.resolve(distDir, relPath);
+  assert.ok(fullPath.startsWith(distDir + path.sep), `refusing write outside dist: ${relPath}`);
   fs.mkdirSync(path.dirname(fullPath), { recursive: true });
   fs.writeFileSync(fullPath, html, 'utf8');
 }
@@ -166,7 +168,7 @@ function main() {
             <p>${escapeHtml(bot.description)}</p>
             <div class="actions">
               <a class="btn-primary" href="/docs/sdks/quickstart/">Verify with MIT SDK</a>
-              <a class="btn-secondary" href="${escapeHtml(bot.officialFeedUrl)}" rel="noopener noreferrer">Official IP Feed</a>
+              <a class="btn-secondary" href="${escapeHtml(safeHttpsUrl(bot.officialFeedUrl))}" rel="noopener noreferrer">Official IP Feed</a>
             </div>
           </div></section>
           <section class="section"><div class="container grid-bento">
@@ -223,16 +225,44 @@ function main() {
   const seenTypes = new Set<string>();
   let checkedLinks = 0;
 
+  const secretPatterns = [
+    /atg_live_[a-zA-Z0-9_-]{8,}/,
+    /NEON_DATABASE_URL/,
+    /BETTER_AUTH_SECRET/,
+    /UPSTASH_REDIS_REST_TOKEN/,
+    /POLAR_WEBHOOK_SECRET/,
+    /POLAR_ACCESS_TOKEN/,
+    /GEMINI_API_KEY/,
+  ];
+
   for (const file of htmlFiles) {
     const html = fs.readFileSync(file, 'utf8');
     const h1Count = (html.match(/<h1[\s>]/g) ?? []).length;
     assert.equal(h1Count, 1, `expected single <h1> in ${file}, found ${h1Count}`);
 
+    for (const pat of secretPatterns) {
+      assert.ok(!pat.test(html), `secret pattern ${pat} leaked into ${file}`);
+    }
+
     for (const match of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
-      const parsed = JSON.parse(match[1] ?? '{}') as { '@type'?: string };
+      const rawJson = match[1] ?? '{}';
+      assert.ok(!rawJson.includes('<'), `unescaped < in JSON-LD inside ${file}`);
+      const parsed = JSON.parse(rawJson) as { '@type'?: string };
       assert.ok(parsed['@type'], `JSON-LD missing @type in ${file}`);
       seenTypes.add(parsed['@type']);
       jsonLdCount += 1;
+    }
+
+    for (const ext of html.matchAll(/href="([^"]+)"/g)) {
+      const href = ext[1] ?? '';
+      if (href.startsWith('/') || href.startsWith('#')) continue;
+      assert.ok(href.startsWith('https://'), `unsafe external href "${href}" in ${file}`);
+    }
+
+    for (const img of html.matchAll(/<img\b[^>]*>/gi)) {
+      const tag = img[0];
+      assert.ok(/\balt="[^"]*"/i.test(tag), `img missing alt in ${file}`);
+      assert.ok(/\bwidth="/i.test(tag) && /\bheight="/i.test(tag), `img missing width/height in ${file}`);
     }
 
     for (const link of html.matchAll(/href="(\/[^"#]*)/g)) {

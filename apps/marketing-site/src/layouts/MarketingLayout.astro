@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { SITE_URL, normalizeCanonicalPath, serializeJsonLd } from '../lib/seo-data';
 
 interface Props {
   title: string;
@@ -9,7 +10,7 @@ interface Props {
 }
 
 const { title, description, canonicalPath = '/', jsonLd = [] } = Astro.props;
-const canonicalUrl = `https://aitrafficgravity.com${canonicalPath}`;
+const canonicalUrl = `${SITE_URL}${normalizeCanonicalPath(canonicalPath)}`;
 ---
 
 <!doctype html>
@@ -32,7 +33,7 @@ const canonicalUrl = `https://aitrafficgravity.com${canonicalPath}`;
     />
     {
       jsonLd.map((entry) => (
-        <script type="application/ld+json" set:html={JSON.stringify(entry)} />
+        <script type="application/ld+json" set:html={serializeJsonLd(entry)} />
       ))
     }
   </head>

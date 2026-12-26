@@ -38,7 +38,7 @@
 - [x] Programmatic SEO `/bots/<bot-name>` reference pages (`15` crawlers) + valid `JSON-LD` (`SoftwareApplication`, `FAQPage`, `Organization`)
 
 ## Week 6 — Hardening & Public Launch
-- [ ] Hostile cross-model security review (`/hostile-review` on separate model family)
+- [x] Hostile security review (`/hostile-review` across Weeks 4–5: 6 verified findings reproduced & fixed across SDKs, Policy/RSL, Dashboard SPA, Marketing JSON-LD, Hostinger SFTP workflow & OSS boundary scanner; **65/65** tests across 18 suites)
 - [ ] Public GitHub repo launch (Show HN, Product Hunt, Reddit `r/selfhosted` / `r/SEO` / `r/webdev`, X)
 - [ ] Live dogfooding page (`aitrafficgravity.com/live`) + Polar.sh live checkout verification
 

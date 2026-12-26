@@ -1,6 +1,6 @@
 ---
 import MarketingLayout from '../../layouts/MarketingLayout.astro';
-import { getAllBots, getBotSeoSnippet } from '../../lib/seo-data';
+import { getAllBots, getBotSeoSnippet, safeHttpsUrl } from '../../lib/seo-data';
 
 export function getStaticPaths() {
   return getAllBots().map((bot) => ({
@@ -28,7 +28,7 @@ const seo = getBotSeoSnippet(bot);
       <p>{bot.description}</p>
       <div class="actions">
         <a class="btn-primary" href="/docs/sdks/quickstart/">Verify with MIT SDK</a>
-        <a class="btn-secondary" href={bot.officialFeedUrl} rel="noopener noreferrer">
+        <a class="btn-secondary" href={safeHttpsUrl(bot.officialFeedUrl)} rel="noopener noreferrer">
           Official IP Feed
         </a>
       </div>

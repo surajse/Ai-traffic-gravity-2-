@@ -148,7 +148,10 @@ export function PolicyStudioPanel() {
                 max="100"
                 step="0.5"
                 value={rslRate}
-                onChange={(e) => setRslRate(Number(e.target.value) || 0)}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setRslRate(Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0);
+                }}
                 className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 font-mono text-xs tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               />
             </div>

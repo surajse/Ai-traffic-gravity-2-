@@ -309,8 +309,22 @@ export function buildDemoBundle(): DashboardBundle {
   };
 }
 
+function safeApiBaseUrl(raw: string): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
+    if (u.protocol === 'https:' || (u.protocol === 'http:' && local)) {
+      return `${u.origin}${u.pathname}`.replace(/\/+$/, '');
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadDashboardBundle(): Promise<DashboardBundle> {
-  const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
+  const baseUrl = safeApiBaseUrl((import.meta.env.VITE_API_BASE_URL ?? '').trim());
   if (!baseUrl) {
     return buildDemoBundle();
   }
@@ -320,10 +334,13 @@ export async function loadDashboardBundle(): Promise<DashboardBundle> {
   try {
     const res = await fetch(`${baseUrl}/v1/metrics?range=30d`, {
       signal: controller.signal,
+      redirect: 'manual',
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) return buildDemoBundle();
-    const parsed = MetricsResponseSchema.safeParse(await res.json());
+    const rawText = await res.text();
+    if (rawText.length > 1_000_000) return buildDemoBundle();
+    const parsed = MetricsResponseSchema.safeParse(JSON.parse(rawText));
     if (!parsed.success) return buildDemoBundle();
 
     const demo = buildDemoBundle();
@@ -355,8 +372,8 @@ export async function loadDashboardBundle(): Promise<DashboardBundle> {
       mode: 'live',
       metrics: parsed.data,
       trend: demo.trend,
-      rows: rows.length > 0 ? rows : demo.rows,
-      apiKeys: demo.apiKeys,
+      rows,
+      apiKeys: [],
     };
   } catch {
     return buildDemoBundle();

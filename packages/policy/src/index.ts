@@ -55,7 +55,13 @@ function escapeXml(value: string): string {
 }
 
 function sanitizeToken(token: string): string {
-  return token.replace(/[\r\n\0"';\\<>]/g, '');
+  // Drop everything from # or line break onward so comment/directive payloads never leak
+  const firstLine = token.split(/[\r\n#]/)[0] ?? '';
+  return firstLine.replace(/[^a-zA-Z0-9._:/-]/g, '');
+}
+
+function escapeWafString(token: string): string {
+  return sanitizeToken(token).toLowerCase().replaceAll('\\', '\\\\').replaceAll('"', '\\"');
 }
 
 export function generateRobotsTxt(
@@ -105,7 +111,7 @@ export function generateCloudflareWaf(
   const domain = sanitizePolicyDomain(config.domain);
   const blockedTokens = registry
     .filter((b) => (config.actions[b.id] ?? b.defaultPolicy) === 'block')
-    .map((b) => `lower(http.user_agent) contains "${sanitizeToken(b.token).toLowerCase()}"`);
+    .map((b) => `lower(http.user_agent) contains "${escapeWafString(b.token)}"`);
 
   const clauses: string[] = [];
   if (blockedTokens.length > 0) {
@@ -117,7 +123,7 @@ export function generateCloudflareWaf(
         (b) =>
           b.intent === 'Retrieval' || b.intent === 'User-Fetch' || b.intent === 'Core Search',
       )
-      .map((b) => `lower(http.user_agent) contains "${sanitizeToken(b.token).toLowerCase()}"`);
+      .map((b) => `lower(http.user_agent) contains "${escapeWafString(b.token)}"`);
     clauses.push(`((${retrievalTokens.join(' or ')}) and not cf.client.bot)`);
   }
 
@@ -145,8 +151,9 @@ export function generateNginxConfig(
 
   for (const bot of registry) {
     const action = config.actions[bot.id] ?? bot.defaultPolicy;
-    if (action !== 'allow') {
-      lines.push(`    ~*${sanitizeToken(bot.token)} "${action}";`);
+    const safeToken = sanitizeToken(bot.token).replaceAll('.', '\\.');
+    if (action !== 'allow' && safeToken) {
+      lines.push(`    ~*${safeToken} "${action}";`);
     }
   }
 

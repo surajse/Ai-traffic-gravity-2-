@@ -7,6 +7,35 @@ import { generateCloudflareWaf, generateRobotsTxt } from '@aitrafficgravity/poli
 
 export const SITE_URL = 'https://aitrafficgravity.com';
 
+export function serializeJsonLd(entry: Record<string, unknown>): string {
+  return JSON.stringify(entry)
+    .replaceAll('<', '\\u003c')
+    .replaceAll('>', '\\u003e')
+    .replaceAll('&', '\\u0026')
+    .replaceAll('\u2028', '\\u2028')
+    .replaceAll('\u2029', '\\u2029');
+}
+
+export function normalizeCanonicalPath(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) || trimmed.startsWith('//')) {
+    return '/';
+  }
+  const withoutQuery = trimmed.split(/[?#]/)[0] ?? '/';
+  if (withoutQuery.includes('..') || withoutQuery.includes('\\')) return '/';
+  const withSlash = withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`;
+  return withSlash.replace(/\/{2,}/g, '/');
+}
+
+export function safeHttpsUrl(raw: string): string {
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === 'https:' ? parsed.toString() : '#';
+  } catch {
+    return '#';
+  }
+}
+
 export interface FaqItem {
   question: string;
   answer: string;

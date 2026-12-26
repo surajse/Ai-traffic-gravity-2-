@@ -25,75 +25,90 @@ export interface CloudflareTrackInput {
   samplingWeight?: number;
 }
 
-function normalizeMethod(method: string): 'GET' | 'HEAD' | 'POST' {
-  const upper = method.toUpperCase();
-  if (upper === 'HEAD' || upper === 'POST') return upper;
-  return 'GET';
+function safeEndpoint(raw?: string): string | null {
+  try {
+    const u = new URL(raw ?? DEFAULT_ENDPOINT);
+    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
+    return u.protocol === 'https:' || (u.protocol === 'http:' && local) ? u.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
-function readUtmSource(url: URL): string | undefined {
-  const raw = url.searchParams.get('utm_source')?.trim();
-  return raw ? raw.slice(0, 128) : undefined;
+function scrubReferer(raw: string | null): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' || u.protocol === 'http:'
+      ? `${u.origin}${u.pathname}`.slice(0, 1024)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function clampInt(val: number | undefined, fallback: number, min: number, max: number): number {
+  return Number.isFinite(val) ? Math.min(max, Math.max(min, Math.round(val as number))) : fallback;
 }
 
 /**
  * Non-blocking, fail-open Cloudflare Worker telemetry sender.
- * Never reads raw X-Forwarded-For, never sends raw client IPs,
+ * Never reads raw X-Forwarded-For, never sends raw IPs or referer queries,
  * and aborts cleanly after <= 500 ms so customer traffic is unaffected.
  */
 export async function sendCloudflareTelemetry(
   config: CloudflareSdkConfig,
   input: CloudflareTrackInput,
 ): Promise<{ sent: boolean; status?: number }> {
-  if (!config.apiKey.trim() || !config.dailyIpSalt.trim()) {
-    return { sent: false };
-  }
+  const apiKey = config.apiKey.trim();
+  const salt = config.dailyIpSalt.trim();
+  const endpoint = safeEndpoint(config.endpoint);
+  if (!apiKey || !salt || !endpoint || /[\r\n\0]/.test(apiKey)) return { sent: false };
 
-  const timeoutMs = Math.min(INGEST_TIMEOUT_MS, Math.max(10, config.timeoutMs ?? INGEST_TIMEOUT_MS));
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
+  let controller: AbortController | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const url = new URL(input.request.url);
     const trustedIp = getTrustedClientIp(input.request.headers);
-    const ipHashDaily = await hashClientIpDaily(trustedIp ?? 'untrusted-edge', config.dailyIpSalt);
-
+    const ipHashDaily = await hashClientIpDaily(trustedIp ?? 'untrusted-edge', salt);
+    const method = input.request.method.toUpperCase();
+    const utmSource = url.searchParams.get('utm_source')?.trim().slice(0, 128) || undefined;
     const parsed = IngestBatchSchema.safeParse({
       siteId: config.siteId,
-      events: [
-        {
-          ts: new Date().toISOString(),
-          path: (url.pathname || '/').slice(0, 2048),
-          method: normalizeMethod(input.request.method),
-          status: Math.min(599, Math.max(100, Math.round(input.status))),
-          userAgent: (input.request.headers.get('user-agent') ?? '').slice(0, 512),
-          referer: input.request.headers.get('referer')?.slice(0, 1024) || undefined,
-          ipHashDaily,
-          signatureAgent: input.request.headers.get('signature-agent')?.slice(0, 512) || undefined,
-          utmSource: readUtmSource(url),
-          latencyMs: Math.max(0, Math.min(120_000, input.latencyMs ?? 0)),
-          bytes: Math.max(0, Math.round(input.bytes ?? 0)),
-          samplingWeight: Math.max(1, Math.min(1000, Math.round(input.samplingWeight ?? 1))),
-        },
-      ],
+      events: [{
+        ts: new Date().toISOString(),
+        path: (url.pathname || '/').slice(0, 2048),
+        method: method === 'HEAD' || method === 'POST' ? method : 'GET',
+        status: clampInt(input.status, 200, 100, 599),
+        userAgent: (input.request.headers.get('user-agent') ?? '').slice(0, 512),
+        referer: scrubReferer(input.request.headers.get('referer')),
+        ipHashDaily,
+        signatureAgent: input.request.headers.get('signature-agent')?.slice(0, 512) || undefined,
+        utmSource,
+        latencyMs: Number.isFinite(input.latencyMs) ? Math.max(0, Math.min(120_000, input.latencyMs!)) : 0,
+        bytes: clampInt(input.bytes, 0, 0, 1_000_000_000),
+        samplingWeight: clampInt(input.samplingWeight, 1, 1, 1000),
+      }],
     });
     if (!parsed.success) return { sent: false };
 
-    const fetchFn = config.fetchImpl ?? fetch;
-    const response = await fetchFn(config.endpoint ?? DEFAULT_ENDPOINT, {
+    const rawTimeout = Number.isFinite(config.timeoutMs) ? (config.timeoutMs as number) : INGEST_TIMEOUT_MS;
+    const timeoutMs = Math.min(INGEST_TIMEOUT_MS, Math.max(10, rawTimeout));
+    controller = new AbortController();
+    timer = setTimeout(() => controller?.abort(), timeoutMs);
+    const response = await (config.fetchImpl ?? fetch)(endpoint, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': config.apiKey,
-      },
+      redirect: 'manual',
+      headers: { 'content-type': 'application/json', 'x-api-key': apiKey },
       body: JSON.stringify(parsed.data),
       signal: controller.signal,
     });
+    void response.body?.cancel?.().catch(() => undefined);
     return { sent: response.ok, status: response.status };
   } catch {
     return { sent: false };
   } finally {
-    clearTimeout(timer);
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 
@@ -103,7 +118,7 @@ export function trackCloudflareRequest(
   input: CloudflareTrackInput,
 ): void {
   try {
-    ctx.waitUntil(sendCloudflareTelemetry(config, input));
+    ctx.waitUntil(sendCloudflareTelemetry(config, input).catch(() => ({ sent: false })));
   } catch {
     // Fail-open: never disrupt the customer's Worker response
   }
