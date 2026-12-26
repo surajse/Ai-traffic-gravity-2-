@@ -416,6 +416,9 @@ export function createPaddleRevenueProvider(): RevenueWebhookProvider {
           if (payload.data.action === 'chargeback') {
             type = 'payment.disputed';
             refundAmountCents = amountCents;
+          } else if (payload.data.action === 'credit') {
+            type = 'payment.partially_refunded';
+            refundAmountCents = amountCents;
           } else {
             type = 'payment.refunded';
             refundAmountCents = amountCents;
@@ -509,7 +512,14 @@ export function createShopifyRevenueProvider(): RevenueWebhookProvider {
 
     parseWebhook(rawBody, headers): NormalizedRevenueEvent {
       const topic = ShopifyTopicSchema.parse(headers.get('x-shopify-topic')?.trim() ?? '');
-      const webhookId = headers.get('x-shopify-webhook-id')?.trim();
+      const rawWebhookId = headers.get('x-shopify-webhook-id');
+      if (rawWebhookId !== null) {
+        const trimmedWebhookId = rawWebhookId.trim();
+        if (trimmedWebhookId.length > 256 || /[\s\x00-\x1f\x7f]/.test(rawWebhookId)) {
+          throw new Error('Invalid x-shopify-webhook-id header.');
+        }
+      }
+      const webhookId = rawWebhookId?.trim();
       const payload = ShopifyPayloadSchema.parse(JSON.parse(rawBody));
 
       const attrs = new Map<string, string>();
@@ -545,11 +555,18 @@ export function createShopifyRevenueProvider(): RevenueWebhookProvider {
           refundAmountCents = grossAmountCents;
           break;
         case 'refunds/create': {
-          const sumRefund = (payload.transactions ?? []).reduce((acc, tx) => {
+          let sumRefund = 0;
+          for (const tx of payload.transactions ?? []) {
             const c = parseDecimalToCents(tx.amount);
-            return acc + (c ?? 0);
-          }, 0);
-          if (grossAmountCents > 0 && sumRefund > 0 && sumRefund < grossAmountCents) {
+            if (c === null) {
+              throw new Error('Invalid Shopify refund transaction amount.');
+            }
+            sumRefund += c;
+          }
+          if (sumRefund === 0 && grossAmountCents === 0) {
+            throw new Error('Shopify refund payload missing positive refund amount.');
+          }
+          if (sumRefund > 0 && (grossAmountCents === 0 || sumRefund < grossAmountCents)) {
             type = 'payment.partially_refunded';
             refundAmountCents = sumRefund;
           } else {

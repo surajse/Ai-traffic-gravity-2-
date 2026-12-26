@@ -44,6 +44,7 @@
 
 ## Post-MVP Backlog (Phases 2–4)
 - [x] **Phase 2 Slice 1:** Dark AI probabilistic attribution engine (`packages/attribution`, MIT, 72h default window, calibrated `[0, 1]` confidence + signal breakdown, `fast-check` monotonicity/boundedness/zero-PII tests), multi-provider revenue webhook adapters (`apps/api/src/revenue` for Stripe/Polar/Paddle/Shopify with HMAC-SHA256, ±5 min replay window, idempotent dedupe, exact-cent FSM, refund/cancel handling), and XSS-safe embeddable SVG badge (`GET /v1/public/badge/:siteId`, `GET /api/badge`, `/live` & dashboard snippet cards)
+- [x] **Phase 2 Slice 1 `/hostile-review`:** 6 verified findings reproduced with failing tests first and fixed at root cause (`packages/attribution`, `apps/api/src/revenue`, `apps/api/src/index.ts`, `app/api/badge/route.ts`, badge snippet components; **86/86** tests across 21 suites)
 - [ ] **Phase 2 Slice 2 (Months 2–4):** Edge Markdown serving (AXP), metered & BYOK citation probes, Slack/Discord anomaly alerts
 - [ ] **Phase 3 (Months 5–12):** Agency white-label CNAME portals (`/ee`), Enterprise SAML/OIDC SSO + SCIM + Ed25519 air-gapped license keys (`/ee`), official MCP server + auto-PR GitHub App
 - [ ] **Phase 4 (Months 12–24+):** RSL + Web Bot Auth Pay-Per-Crawl clearinghouse (`crawler-exact-price`) & global AI Gravity Benchmark Index API

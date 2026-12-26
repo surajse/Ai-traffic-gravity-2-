@@ -38,6 +38,7 @@ export function base64ToBytes(raw: string): Uint8Array | null {
     for (let i = 0; i < binary.length; i++) {
       out[i] = binary.charCodeAt(i);
     }
+    if (bytesToBase64(out) !== raw) return null;
     return out;
   } catch {
     return null;

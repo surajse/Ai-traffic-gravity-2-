@@ -6,6 +6,7 @@ import {
   escapeXml,
   formatCompactCount,
   renderVerifiedBotBadgeSvg,
+  safeBadgeOrigin,
   sanitizeBadgeDomain,
 } from './badge';
 
@@ -59,4 +60,29 @@ test('formatCompactCount and computeBadgeTier return deterministic tiers', () =>
   assert.equal(computeBadgeTier(1_200, 65), 'Silver');
   assert.equal(computeBadgeTier(250, 71.4), 'Verified');
   assert.equal(computeBadgeTier(10, 50), 'Active');
+});
+
+test('hostile regression: sanitizeBadgeDomain rejects label-hyphen, IPv4, and >63-char DNS labels', () => {
+  const rejected = [
+    '-bad.example.com',
+    'foo.-bar.com',
+    'foo.bar-.com',
+    '127.0.0.1',
+    '169.254.169.254',
+    `${'a'.repeat(64)}.example.com`,
+    'singlelabel',
+  ];
+  for (const input of rejected) {
+    assert.equal(sanitizeBadgeDomain(input), null, `expected null for ${input}`);
+  }
+});
+
+test('hostile regression: safeBadgeOrigin allows https/localhost and rejects unsafe schemes or credentials', () => {
+  assert.equal(safeBadgeOrigin('https://aitrafficgravity.com/extra?x=1'), 'https://aitrafficgravity.com');
+  assert.equal(safeBadgeOrigin('http://localhost:3000/foo'), 'http://localhost:3000');
+  assert.equal(safeBadgeOrigin('http://127.0.0.1:3000'), 'http://127.0.0.1:3000');
+  assert.equal(safeBadgeOrigin('javascript:alert(1)//'), 'https://aitrafficgravity.com');
+  assert.equal(safeBadgeOrigin('http://evil.example.com'), 'https://aitrafficgravity.com');
+  assert.equal(safeBadgeOrigin('https://user:pass@evil.example.com'), 'https://aitrafficgravity.com');
+  assert.equal(safeBadgeOrigin('https://evil.com" onclick="alert(1)'), 'https://aitrafficgravity.com');
 });

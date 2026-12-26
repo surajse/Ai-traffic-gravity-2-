@@ -229,3 +229,79 @@ test('property: attributed conversion revenue never exceeds gross revenue', () =
     { numRuns: 200 },
   );
 });
+
+test('hostile regression: reserved prototype keys in operator never pollute revenueByOperatorUsd', () => {
+  const base = Date.parse('2026-12-26T10:00:00.000Z');
+  for (const evilOp of ['__proto__', 'constructor', 'prototype', 'toString']) {
+    const res = runDarkAiAttribution({
+      crawlerHits: [
+        {
+          botId: 'OAI-SearchBot',
+          operator: evilOp,
+          asnOrg: 'AS8075',
+          contentPath: '/pricing',
+          timestamp: new Date(base).toISOString(),
+          verificationStatus: 'IP/CIDR Verified',
+        },
+      ],
+      humanVisits: [
+        {
+          visitId: 'v-proto',
+          contentPath: '/pricing',
+          timestamp: new Date(base + 30_000).toISOString(),
+        },
+      ],
+      conversions: [
+        {
+          conversionId: 'c-proto',
+          visitId: 'v-proto',
+          contentPath: '/pricing',
+          timestamp: new Date(base + 60_000).toISOString(),
+          revenueUsd: 50,
+        },
+      ],
+    });
+    assert.equal(Object.getPrototypeOf(res.revenueByOperatorUsd), null, `expected null prototype for ${evilOp}`);
+    assert.equal(({} as { polluted?: unknown }).polluted, undefined);
+    // Must not read Object.prototype.constructor / toString as numeric base
+    for (const val of Object.values(res.revenueByOperatorUsd)) {
+      assert.ok(Number.isFinite(val) && val === 50, `expected finite 50 for ${evilOp}, got ${String(val)}`);
+    }
+  }
+});
+
+test('hostile regression: duplicate visitId does not double-count path-matched conversion and NaN inputs stay finite', () => {
+  const base = Date.parse('2026-12-26T10:00:00.000Z');
+  const res = runDarkAiAttribution({
+    crawlerHits: [
+      {
+        botId: 'OAI-SearchBot',
+        operator: 'OpenAI',
+        asnOrg: 'AS8075',
+        contentPath: '/pricing',
+        timestamp: new Date(base).toISOString(),
+        verificationStatus: 'IP/CIDR Verified',
+      },
+    ],
+    humanVisits: [
+      { visitId: 'dup-1', contentPath: '/pricing', timestamp: new Date(base + 10_000).toISOString() },
+      { visitId: 'dup-1', contentPath: '/pricing', timestamp: new Date(base + 10_000).toISOString() },
+    ],
+    conversions: [
+      { conversionId: 'conv-dup', contentPath: '/pricing', timestamp: new Date(base + 20_000).toISOString(), revenueUsd: 100 },
+    ],
+  });
+  assert.equal(res.darkAiCandidatesMatched, 1, 'duplicate visitId must be deduplicated');
+
+  const scored = scoreDarkAiMatch({
+    contentPath: '/pricing',
+    secondsSinceCrawl: Number.NaN,
+    windowSec: 3600,
+    matchingCrawlerHits: Number.NaN,
+    hasSignedAgent: false,
+    concurrentDirectHits: Number.NaN,
+  });
+  assert.ok(Number.isFinite(scored.confidence));
+  assert.ok(Number.isFinite(scored.breakdown.secondsSinceCrawl));
+  assert.ok(Number.isFinite(scored.breakdown.matchingCrawlerHits));
+});

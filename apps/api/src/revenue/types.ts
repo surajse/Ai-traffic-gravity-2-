@@ -157,6 +157,28 @@ export function transitionRevenueRecord(
     };
   }
 
+  if (
+    current.orgId !== event.orgId ||
+    current.provider !== event.provider ||
+    current.externalPaymentId !== event.externalPaymentId
+  ) {
+    return {
+      ok: false,
+      reason: 'illegal_transition',
+      detail: 'Revenue event does not match the target tenant or payment record.',
+      state: current,
+    };
+  }
+
+  if (current.status !== 'none' && current.currency !== event.currency) {
+    return {
+      ok: false,
+      reason: 'illegal_transition',
+      detail: `Currency mismatch: expected "${current.currency}" but received "${event.currency}".`,
+      state: current,
+    };
+  }
+
   let nextStatus = ALLOWED_REVENUE_TRANSITIONS[current.status]?.[event.type];
   if (!nextStatus) {
     return {
@@ -167,12 +189,29 @@ export function transitionRevenueRecord(
     };
   }
 
-  const grossAmountCents = Math.max(current.grossAmountCents, event.grossAmountCents);
+  const isReversal =
+    event.type === 'payment.partially_refunded' ||
+    event.type === 'payment.refunded' ||
+    event.type === 'payment.disputed' ||
+    event.type === 'payment.canceled';
+
+  // Anchor gross revenue to the settled payment record so refund/dispute events cannot inflate gross/net totals
+  const grossAmountCents =
+    isReversal && current.grossAmountCents > 0
+      ? current.grossAmountCents
+      : Math.max(current.grossAmountCents, event.grossAmountCents);
   let refundedAmountCents = current.refundedAmountCents;
 
   if (event.type === 'payment.partially_refunded') {
-    const incomingRefund = Math.max(0, event.refundAmountCents);
-    refundedAmountCents = Math.min(grossAmountCents, current.refundedAmountCents + incomingRefund);
+    if (event.refundAmountCents <= 0) {
+      return {
+        ok: false,
+        reason: 'illegal_transition',
+        detail: 'Partial refund amount must be greater than zero cents.',
+        state: current,
+      };
+    }
+    refundedAmountCents = Math.min(grossAmountCents, current.refundedAmountCents + event.refundAmountCents);
     if (grossAmountCents > 0 && refundedAmountCents >= grossAmountCents) {
       nextStatus = 'refunded';
     }
@@ -195,7 +234,7 @@ export function transitionRevenueRecord(
       provider: event.provider,
       externalPaymentId: event.externalPaymentId,
       status: nextStatus,
-      currency: event.currency,
+      currency: current.status === 'none' ? event.currency : current.currency,
       grossAmountCents,
       refundedAmountCents,
       netRevenueCents,

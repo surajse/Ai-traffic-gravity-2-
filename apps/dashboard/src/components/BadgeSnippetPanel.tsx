@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Copy, ShieldCheck } from 'lucide-react';
-import { renderVerifiedBotBadgeSvg } from '@aitrafficgravity/attribution';
+import { renderVerifiedBotBadgeSvg, safeBadgeOrigin, sanitizeBadgeDomain } from '@aitrafficgravity/attribution';
 
 type BadgeStyle = 'flat' | 'outline';
 
@@ -18,7 +18,8 @@ export function BadgeSnippetPanel({
   const [style, setStyle] = useState<BadgeStyle>('flat');
   const [copiedKey, setCopiedKey] = useState<'md' | 'html' | null>(null);
 
-  const safeDomain = domain.replace(/[^a-zA-Z0-9.-]/g, '').toLowerCase() || 'aitrafficgravity.com';
+  const safeDomain = sanitizeBadgeDomain(domain) ?? 'aitrafficgravity.com';
+  const safeOrigin = safeBadgeOrigin(apiBaseUrl, 'https://api.aitrafficgravity.com');
   const rendered = renderVerifiedBotBadgeSvg({
     domain: safeDomain,
     verifiedHits: Math.max(0, Math.floor(verifiedHits)),
@@ -28,7 +29,7 @@ export function BadgeSnippetPanel({
     label: 'AI Traffic Gravity',
   });
   const dataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(rendered.svg)}`;
-  const badgeUrl = `${apiBaseUrl.replace(/\/+$/, '')}/v1/public/badge/${encodeURIComponent(safeDomain)}.svg?style=${style}`;
+  const badgeUrl = `${safeOrigin}/v1/public/badge/${encodeURIComponent(safeDomain)}.svg?style=${style}`;
   const markdown = `[![Verified AI Bots](${badgeUrl})](https://aitrafficgravity.com/live)`;
   const html = `<a href="https://aitrafficgravity.com/live" rel="noopener noreferrer"><img src="${badgeUrl}" alt="Verified AI Bots on ${safeDomain}" width="${rendered.width}" height="${rendered.height}" /></a>`;
 

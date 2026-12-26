@@ -32,7 +32,7 @@ export * from './db/tenant-repo';
 
 export const MAX_REQUEST_BYTES = 4096;
 export const MAX_WEBHOOK_BYTES = 64 * 1024;
-const TEXT_DECODER = new TextDecoder('utf-8', { fatal: false });
+const TEXT_DECODER = new TextDecoder('utf-8', { fatal: true });
 
 const PublicAuditRequestSchema = z.object({
   url: z.string().min(1).max(2048),
@@ -71,7 +71,11 @@ async function readBoundedBodyText(
     combined.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { ok: true, text: TEXT_DECODER.decode(combined) };
+  try {
+    return { ok: true, text: TEXT_DECODER.decode(combined) };
+  } catch {
+    return { ok: false, status: 400, error: 'Request body must be valid UTF-8.' };
+  }
 }
 
 export interface BadgeMetricsSnapshot {
@@ -193,8 +197,15 @@ export function createApiApp(options: ApiAppOptions = {}) {
       return c.json({ error: 'Invalid badge site identifier.', code: 'invalid_site' }, 400);
     }
 
-    const styleParsed = BadgeStyleSchema.safeParse(c.req.query('style') ?? 'flat');
-    const style = styleParsed.success ? styleParsed.data : 'flat';
+    const rawStyle = c.req.query('style');
+    let style: 'flat' | 'outline' = 'flat';
+    if (rawStyle !== undefined) {
+      const styleParsed = BadgeStyleSchema.safeParse(rawStyle);
+      if (!styleParsed.success) {
+        return c.json({ error: 'Invalid badge style.', code: 'invalid_style' }, 400);
+      }
+      style = styleParsed.data;
+    }
 
     const resolved = options.resolveBadgeMetrics
       ? await options.resolveBadgeMetrics(domain)

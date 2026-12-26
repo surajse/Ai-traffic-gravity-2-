@@ -22,9 +22,18 @@ export function GET(req: NextRequest) {
     );
   }
 
-  const rawStyle = req.nextUrl.searchParams.get('style') ?? 'flat';
-  const styleParsed = BadgeStyleSchema.safeParse(rawStyle);
-  const style = styleParsed.success ? styleParsed.data : 'flat';
+  const rawStyle = req.nextUrl.searchParams.get('style');
+  let style: 'flat' | 'outline' = 'flat';
+  if (rawStyle !== null) {
+    const styleParsed = BadgeStyleSchema.safeParse(rawStyle);
+    if (!styleParsed.success) {
+      return NextResponse.json(
+        { error: 'Invalid style parameter for badge.', code: 'invalid_style' },
+        { status: 400, headers: { 'cache-control': 'no-store' } },
+      );
+    }
+    style = styleParsed.data;
+  }
 
   const rendered = renderVerifiedBotBadgeSvg({
     domain,

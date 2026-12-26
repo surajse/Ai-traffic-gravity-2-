@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Check, Copy, ShieldCheck } from 'lucide-react';
+import { safeBadgeOrigin, sanitizeBadgeDomain } from '@aitrafficgravity/attribution';
 
 type BadgeStyle = 'flat' | 'outline';
 
@@ -17,11 +18,12 @@ export function BadgeSnippetCard({
   const [style, setStyle] = useState<BadgeStyle>('flat');
   const [copiedKey, setCopiedKey] = useState<'md' | 'html' | null>(null);
 
-  const safeDomain = domain.replace(/[^a-zA-Z0-9.-]/g, '').toLowerCase() || 'aitrafficgravity.com';
+  const safeDomain = sanitizeBadgeDomain(domain) ?? 'aitrafficgravity.com';
+  const safeOrigin = safeBadgeOrigin(origin);
   const safeWidth = Number.isFinite(badgeWidth) && badgeWidth > 0 ? Math.round(badgeWidth) : 277;
   const previewSrc = `/api/badge?domain=${encodeURIComponent(safeDomain)}&style=${style}`;
-  const publicBadgeUrl = `${origin.replace(/\/+$/, '')}/api/badge?domain=${encodeURIComponent(safeDomain)}&style=${style}`;
-  const livePageUrl = `${origin.replace(/\/+$/, '')}/live`;
+  const publicBadgeUrl = `${safeOrigin}/api/badge?domain=${encodeURIComponent(safeDomain)}&style=${style}`;
+  const livePageUrl = `${safeOrigin}/live`;
 
   const markdownSnippet = `[![Verified AI Bots](${publicBadgeUrl})](${livePageUrl})`;
   const htmlSnippet = `<a href="${livePageUrl}" rel="noopener noreferrer"><img src="${publicBadgeUrl}" alt="Verified AI Bots on ${safeDomain}" width="${safeWidth}" height="24" /></a>`;

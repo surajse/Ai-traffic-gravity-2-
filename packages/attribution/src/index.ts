@@ -183,6 +183,21 @@ function computeNoiseDiscount(concurrentDirectHits: number): number {
   return clamp01(1 / (1 + (n - 1) * 0.12));
 }
 
+const RESERVED_OBJECT_KEYS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'toString',
+  'valueOf',
+  'hasOwnProperty',
+]);
+
+function sanitizeOperatorKey(raw: string): string {
+  const cleaned = raw.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 128);
+  if (!cleaned || RESERVED_OBJECT_KEYS.has(cleaned)) return 'Unknown';
+  return cleaned;
+}
+
 export function scoreDarkAiMatch(input: {
   contentPath: string;
   secondsSinceCrawl: number;
@@ -199,13 +214,19 @@ export function scoreDarkAiMatch(input: {
   const decayRatio = Number.isFinite(input.decayRatio) && (input.decayRatio ?? 0) > 0
     ? input.decayRatio!
     : 0.45;
+  const safeSeconds = Number.isFinite(input.secondsSinceCrawl)
+    ? Math.max(0, Math.round(input.secondsSinceCrawl))
+    : 0;
+  const safeHits = Number.isFinite(input.matchingCrawlerHits)
+    ? Math.max(1, Math.floor(input.matchingCrawlerHits))
+    : 1;
 
   const pathMatch = round4(computePathMatchScore(normalizedPath));
   const temporalProximity = round4(
     computeTemporalProximity(input.secondsSinceCrawl, windowSec, decayRatio),
   );
   const operatorDensity = round4(
-    computeOperatorDensity(input.matchingCrawlerHits, input.hasSignedAgent),
+    computeOperatorDensity(safeHits, input.hasSignedAgent),
   );
   const baselineNoiseDiscount = round4(computeNoiseDiscount(input.concurrentDirectHits));
 
@@ -219,14 +240,16 @@ export function scoreDarkAiMatch(input: {
       temporalProximity,
       operatorDensity,
       baselineNoiseDiscount,
-      secondsSinceCrawl: Math.max(0, Math.round(input.secondsSinceCrawl)),
-      matchingCrawlerHits: Math.max(1, Math.floor(input.matchingCrawlerHits)),
+      secondsSinceCrawl: safeSeconds,
+      matchingCrawlerHits: safeHits,
     },
   };
 }
 
 function deriveOperator(hit: CrawlerHit): string {
-  if (hit.operator && hit.operator.trim().length > 0) return hit.operator.trim();
+  if (hit.operator && hit.operator.trim().length > 0) {
+    return sanitizeOperatorKey(hit.operator);
+  }
   const botLower = hit.botId.toLowerCase();
   if (botLower.includes('oai') || botLower.includes('gpt') || botLower.includes('chatgpt')) return 'OpenAI';
   if (botLower.includes('claude')) return 'Anthropic';
@@ -234,7 +257,22 @@ function deriveOperator(hit: CrawlerHit): string {
   if (botLower.includes('google')) return 'Google';
   if (botLower.includes('apple')) return 'Apple';
   if (botLower.includes('meta')) return 'Meta';
-  return hit.asnOrg;
+  return sanitizeOperatorKey(hit.asnOrg);
+}
+
+function upperBoundByTs(
+  hits: ReadonlyArray<{ tsMs: number }>,
+  targetTsMs: number,
+): number {
+  let lo = 0;
+  let hi = hits.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const item = hits[mid];
+    if (item && item.tsMs <= targetTsMs) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
 }
 
 /**
@@ -266,9 +304,10 @@ export function runDarkAiAttribution(input: {
     });
   }
 
-  // Index verified hits by normalized content path for O(1) path lookup
+  // Index verified hits by normalized content path sorted by tsMs ascending for bounded binary search
   const hitsByPath = new Map<string, Array<CrawlerHit & { tsMs: number; operatorResolved: string }>>();
   for (const hit of validCrawlerHits) {
+    if (!Number.isFinite(hit.tsMs)) continue;
     const existing = hitsByPath.get(hit.contentPath);
     if (existing) {
       existing.push(hit);
@@ -276,29 +315,40 @@ export function runDarkAiAttribution(input: {
       hitsByPath.set(hit.contentPath, [hit]);
     }
   }
+  for (const list of hitsByPath.values()) {
+    list.sort((a, b) => a.tsMs - b.tsMs);
+  }
 
   const attributedVisits: AttributedVisit[] = [];
   const bestByVisitId = new Map<string, AttributedVisit>();
+  const seenVisitIds = new Set<string>();
   const attributedByPath = new Map<string, Array<AttributedVisit & { tsMs: number }>>();
   let totalVisitsEvaluated = 0;
+  const windowMs = cfg.windowSec * 1000;
 
   for (const rawVisit of input.humanVisits) {
     const parsedVisit = HumanVisitSchema.safeParse(rawVisit);
     if (!parsedVisit.success) continue;
     const visit = parsedVisit.data;
+    if (seenVisitIds.has(visit.visitId)) continue;
+    seenVisitIds.add(visit.visitId);
     totalVisitsEvaluated += 1;
 
     if (!isUnreferredVisit(visit)) continue;
 
     const visitTsMs = Date.parse(visit.timestamp);
+    if (!Number.isFinite(visitTsMs)) continue;
     const candidates = hitsByPath.get(visit.contentPath);
     if (!candidates || candidates.length === 0) continue;
 
-    // Group in-window verified hits by operator
+    // Binary-search upper bound and scan backwards strictly inside [visitTsMs - windowMs, visitTsMs]
     const byOperator = new Map<string, Array<CrawlerHit & { tsMs: number; operatorResolved: string }>>();
-    for (const hit of candidates) {
-      const deltaSec = (visitTsMs - hit.tsMs) / 1000;
-      if (deltaSec < 0 || deltaSec > cfg.windowSec) continue;
+    const endIdx = upperBoundByTs(candidates, visitTsMs);
+    const minTsMs = visitTsMs - windowMs;
+    for (let i = endIdx - 1; i >= 0; i--) {
+      const hit = candidates[i];
+      if (!hit) continue;
+      if (hit.tsMs < minTsMs) break;
       const list = byOperator.get(hit.operatorResolved);
       if (list) list.push(hit);
       else byOperator.set(hit.operatorResolved, [hit]);
@@ -362,7 +412,7 @@ export function runDarkAiAttribution(input: {
   }
 
   const attributedConversions: AttributedConversion[] = [];
-  const revenueByOperatorUsd: Record<string, number> = {};
+  const revenueByOperatorUsd = Object.create(null) as Record<string, number>;
 
   for (const rawConv of input.conversions ?? []) {
     const parsedConv = ConversionEventSchema.safeParse(rawConv);

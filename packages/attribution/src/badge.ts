@@ -6,13 +6,28 @@ export type BadgeStyle = z.infer<typeof BadgeStyleSchema>;
 export const BadgeStatusSchema = z.enum(['verified', 'monitoring', 'unverified']);
 export type BadgeStatus = z.infer<typeof BadgeStatusSchema>;
 
+const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const IPV4_LITERAL_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+export function isValidBadgeDomain(raw: string): boolean {
+  const lowered = raw.trim().toLowerCase();
+  if (!lowered || lowered.length > 253) return false;
+  if (IPV4_LITERAL_RE.test(lowered)) return false;
+  const labels = lowered.split('.');
+  if (labels.length < 2) return false;
+  for (const label of labels) {
+    if (!DNS_LABEL_RE.test(label)) return false;
+  }
+  return true;
+}
+
 export const BadgeInputSchema = z.object({
   domain: z
     .string()
     .trim()
     .min(1)
     .max(253)
-    .regex(/^[a-zA-Z0-9][a-zA-Z0-9.-]*[a-zA-Z0-9]$/, 'Domain must be a safe hostname.'),
+    .refine(isValidBadgeDomain, 'Domain must be a valid public DNS hostname.'),
   verifiedHits: z.number().finite().int().min(0).max(1_000_000_000),
   verifiedPct: z.number().finite().min(0).max(100),
   status: BadgeStatusSchema.default('verified'),
@@ -53,10 +68,22 @@ export function computeBadgeTier(verifiedHits: number, verifiedPct: number): str
 
 export function sanitizeBadgeDomain(raw: string): string | null {
   const cleaned = raw.trim().toLowerCase().replace(/\.svg$/i, '');
-  if (!cleaned || cleaned.length > 253) return null;
-  if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(cleaned)) return null;
-  if (cleaned.includes('..')) return null;
+  if (!isValidBadgeDomain(cleaned)) return null;
   return cleaned;
+}
+
+export function safeBadgeOrigin(raw: string, fallback = 'https://aitrafficgravity.com'): string {
+  try {
+    const parsed = new URL(raw.trim());
+    const isLocalHttp =
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]');
+    if (parsed.protocol !== 'https:' && !isLocalHttp) return fallback;
+    if (parsed.username || parsed.password) return fallback;
+    return parsed.origin;
+  } catch {
+    return fallback;
+  }
 }
 
 export const BADGE_SVG_HEADERS: Record<string, string> = {

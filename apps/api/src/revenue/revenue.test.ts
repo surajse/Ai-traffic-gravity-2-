@@ -440,3 +440,273 @@ test('property: revenue FSM rejects invalid signatures and keeps net revenue in 
     { numRuns: 40 },
   );
 });
+
+test('hostile regression: FSM rejects currency mismatch, gross inflation on refund, and zero-cent partial refund', async () => {
+  const store = createMemoryRevenueStore();
+  const paid = JSON.stringify({
+    id: 'evt_cur_1',
+    type: 'payment_intent.succeeded',
+    created: NOW_SEC,
+    data: { object: { id: 'pi_cur', amount: 10_000, currency: 'usd', metadata: { org_id: ORG_ID } } },
+  });
+  const ok = await processRevenueWebhook({
+    providerId: 'stripe',
+    rawBody: paid,
+    headers: await signStripe(paid),
+    webhookSecret: SECRET,
+    store,
+    nowSec: NOW_SEC,
+  });
+  assert.equal(ok.status, 200);
+
+  // Currency mismatch (USD -> EUR) must fail closed with 409
+  const wrongCurrency = JSON.stringify({
+    id: 'evt_cur_2',
+    type: 'charge.refunded',
+    created: NOW_SEC + 5,
+    data: {
+      object: {
+        id: 'ch_cur',
+        payment_intent: 'pi_cur',
+        amount: 10_000,
+        amount_refunded: 1000,
+        refunded: false,
+        currency: 'eur',
+        metadata: { org_id: ORG_ID },
+      },
+    },
+  });
+  const mismatch = await processRevenueWebhook({
+    providerId: 'stripe',
+    rawBody: wrongCurrency,
+    headers: await signStripe(wrongCurrency, NOW_SEC + 5),
+    webhookSecret: SECRET,
+    store,
+    nowSec: NOW_SEC + 5,
+  });
+  assert.equal(mismatch.status, 409);
+
+  // Zero-cent partial refund must fail closed with 409
+  const zeroPartial = JSON.stringify({
+    id: 'evt_cur_3',
+    type: 'charge.refunded',
+    created: NOW_SEC + 6,
+    data: {
+      object: {
+        id: 'ch_cur',
+        payment_intent: 'pi_cur',
+        amount: 10_000,
+        amount_refunded: 0,
+        refunded: false,
+        currency: 'usd',
+        metadata: { org_id: ORG_ID },
+      },
+    },
+  });
+  const zeroRes = await processRevenueWebhook({
+    providerId: 'stripe',
+    rawBody: zeroPartial,
+    headers: await signStripe(zeroPartial, NOW_SEC + 6),
+    webhookSecret: SECRET,
+    store,
+    nowSec: NOW_SEC + 6,
+  });
+  assert.equal(zeroRes.status, 409);
+
+  // Refund carrying inflated gross amount must NOT inflate net revenue
+  const inflated = JSON.stringify({
+    id: 'evt_cur_4',
+    type: 'charge.refunded',
+    created: NOW_SEC + 7,
+    data: {
+      object: {
+        id: 'ch_cur',
+        payment_intent: 'pi_cur',
+        amount: 999_900,
+        amount_refunded: 2000,
+        refunded: false,
+        currency: 'usd',
+        metadata: { org_id: ORG_ID },
+      },
+    },
+  });
+  const infRes = await processRevenueWebhook({
+    providerId: 'stripe',
+    rawBody: inflated,
+    headers: await signStripe(inflated, NOW_SEC + 7),
+    webhookSecret: SECRET,
+    store,
+    nowSec: NOW_SEC + 7,
+  });
+  assert.equal(infRes.status, 200);
+  if (infRes.status === 200) {
+    assert.equal(infRes.body.netRevenueCents, 8000, 'net must stay anchored to original 10000 gross');
+  }
+});
+
+test('hostile regression: Shopify rejects CRLF webhook-id, non-canonical base64, and partial refund without total_price stays partial', async () => {
+  const store = createMemoryRevenueStore();
+  // Create $99 paid order
+  const orderBody = JSON.stringify({
+    id: 777,
+    total_price: '99.00',
+    currency: 'USD',
+    created_at: NOW_ISO,
+    note_attributes: [{ name: 'org_id', value: ORG_ID }],
+  });
+  await processRevenueWebhook({
+    providerId: 'shopify',
+    rawBody: orderBody,
+    headers: await signShopify(orderBody, 'orders/paid', 'sh_ok_1'),
+    webhookSecret: SECRET,
+    store,
+    nowSec: NOW_SEC,
+  });
+
+  // CRLF in x-shopify-webhook-id rejected (use minimal Headers shim since Fetch Headers rejects raw CRLF)
+  const validSig = await computeHmacSha256Base64(orderBody, SECRET);
+  const rawCrlfMap = new Map<string, string>([
+    ['content-type', 'application/json'],
+    ['x-shopify-hmac-sha256', validSig],
+    ['x-shopify-topic', 'orders/paid'],
+    ['x-shopify-webhook-id', 'bad_id\r\nX-Evil: 1'],
+    ['x-shopify-triggered-at', NOW_ISO],
+  ]);
+  const crlfHeaders = {
+    get: (name: string) => rawCrlfMap.get(name.toLowerCase()) ?? null,
+  } as unknown as Headers;
+  const crlfRes = await processRevenueWebhook({
+    providerId: 'shopify',
+    rawBody: orderBody,
+    headers: crlfHeaders,
+    webhookSecret: SECRET,
+    store,
+    nowSec: NOW_SEC,
+  });
+  assert.equal(crlfRes.status, 400);
+
+  // Embedded space/tab in x-shopify-webhook-id rejected via real Headers
+  const wsHeaders = await signShopify(orderBody, 'orders/paid', 'bad id\tinjected');
+  const wsRes = await processRevenueWebhook({
+    providerId: 'shopify',
+    rawBody: orderBody,
+    headers: wsHeaders,
+    webhookSecret: SECRET,
+    store,
+    nowSec: NOW_SEC,
+  });
+  assert.equal(wsRes.status, 400);
+
+  // Invalid Shopify refund transaction amount rejected rather than silently swallowed as 0
+  const badRefundBody = JSON.stringify({
+    id: 889,
+    order_id: 777,
+    currency: 'USD',
+    created_at: NOW_ISO,
+    note_attributes: [{ name: 'org_id', value: ORG_ID }],
+    transactions: [{ amount: 'not-a-number', kind: 'refund' }],
+  });
+  const badRefundRes = await processRevenueWebhook({
+    providerId: 'shopify',
+    rawBody: badRefundBody,
+    headers: await signShopify(badRefundBody, 'refunds/create', 'sh_bad_tx'),
+    webhookSecret: SECRET,
+    store,
+    nowSec: NOW_SEC,
+  });
+  assert.equal(badRefundRes.status, 400);
+
+  // Shopify partial refund payload WITHOUT total_price must NOT zero out the $99 order
+  const partialRefundNoTotal = JSON.stringify({
+    id: 888,
+    order_id: 777,
+    currency: 'USD',
+    created_at: NOW_ISO,
+    note_attributes: [{ name: 'org_id', value: ORG_ID }],
+    transactions: [{ amount: '29.00', kind: 'refund' }],
+  });
+  const partRes = await processRevenueWebhook({
+    providerId: 'shopify',
+    rawBody: partialRefundNoTotal,
+    headers: await signShopify(partialRefundNoTotal, 'refunds/create', 'sh_part_1'),
+    webhookSecret: SECRET,
+    store,
+    nowSec: NOW_SEC,
+  });
+  assert.equal(partRes.status, 200);
+  if (partRes.status === 200) {
+    assert.equal(partRes.body.paymentStatus, 'partially_refunded');
+    assert.equal(partRes.body.netRevenueCents, 7000);
+  }
+
+  // Non-canonical base64 padding bits rejected
+  const sig = await computeHmacSha256Base64(orderBody, SECRET);
+  const chars = sig.split('');
+  // Flip unused padding bit in second-to-last char (valid '=' padded 32-byte base64 ends with '=')
+  const idx = chars.length - 2;
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const curIdx = alphabet.indexOf(chars[idx] ?? 'A');
+  if (curIdx >= 0 && chars[chars.length - 1] === '=') {
+    chars[idx] = alphabet[curIdx ^ 1] ?? chars[idx]!;
+    const badB64Headers = new Headers({
+      'content-type': 'application/json',
+      'x-shopify-hmac-sha256': chars.join(''),
+      'x-shopify-topic': 'orders/paid',
+      'x-shopify-webhook-id': 'sh_malleable',
+      'x-shopify-triggered-at': NOW_ISO,
+    });
+    const malleRes = await processRevenueWebhook({
+      providerId: 'shopify',
+      rawBody: orderBody,
+      headers: badB64Headers,
+      webhookSecret: SECRET,
+      store,
+      nowSec: NOW_SEC,
+    });
+    assert.equal(malleRes.status, 401);
+  }
+});
+
+test('hostile regression: cross-org payment record mismatch fails closed and invalid badge style returns 400', async () => {
+  const otherOrgId = '99999999-9999-4999-8999-999999999999';
+  const leakyStore: RevenueWebhookStore = {
+    async withTransaction(_orgId, fn) {
+      return fn({
+        async hasProcessedEvent() { return false; },
+        async getPaymentRecord(_org, provider, paymentId) {
+          return createInitialRevenueRecordState(otherOrgId, provider, paymentId, 'USD', NOW_ISO);
+        },
+        async savePaymentAndRecordEvent() { return 'inserted'; },
+      });
+    },
+  };
+  const body = JSON.stringify({
+    id: 'evt_xorg_1',
+    type: 'payment_intent.succeeded',
+    created: NOW_SEC,
+    data: { object: { id: 'pi_xorg', amount: 5000, currency: 'usd', metadata: { org_id: ORG_ID } } },
+  });
+  const xorgRes = await processRevenueWebhook({
+    providerId: 'stripe',
+    rawBody: body,
+    headers: await signStripe(body),
+    webhookSecret: SECRET,
+    store: leakyStore,
+    nowSec: NOW_SEC,
+  });
+  assert.equal(xorgRes.status, 409);
+
+  const app = createApiApp({
+    revenueStore: createMemoryRevenueStore(),
+    revenueWebhookSecrets: { stripe: SECRET },
+  });
+  const badStyle = await app.request('http://localhost/v1/public/badge/example.com.svg?style=evil_cache_bust');
+  assert.equal(badStyle.status, 400);
+
+  const invalidUtf8 = await app.request('http://localhost/v1/webhooks/revenue/stripe', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: new Uint8Array([0xff, 0xfe, 0xfd]),
+  });
+  assert.equal(invalidUtf8.status, 400);
+});
