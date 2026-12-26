@@ -43,6 +43,7 @@
 - [x] Live dogfooding page (`/live` in Next.js preview & static `apps/marketing-site/dist/live/index.html`, `MetricsResponseSchema`-validated baseline) + Polar.sh live checkout & cutover checklist (`docs/LAUNCH_KIT.md` — live calls remain human-gated)
 
 ## Post-MVP Backlog (Phases 2–4)
-- [ ] **Phase 2 (Months 2–4):** Dark AI probabilistic attribution engine, Stripe/Polar/Paddle/Shopify revenue webhooks, Edge Markdown serving (AXP), metered & BYOK citation probes, Slack/Discord anomaly alerts, embeddable SVG badge
+- [x] **Phase 2 Slice 1:** Dark AI probabilistic attribution engine (`packages/attribution`, MIT, 72h default window, calibrated `[0, 1]` confidence + signal breakdown, `fast-check` monotonicity/boundedness/zero-PII tests), multi-provider revenue webhook adapters (`apps/api/src/revenue` for Stripe/Polar/Paddle/Shopify with HMAC-SHA256, ±5 min replay window, idempotent dedupe, exact-cent FSM, refund/cancel handling), and XSS-safe embeddable SVG badge (`GET /v1/public/badge/:siteId`, `GET /api/badge`, `/live` & dashboard snippet cards)
+- [ ] **Phase 2 Slice 2 (Months 2–4):** Edge Markdown serving (AXP), metered & BYOK citation probes, Slack/Discord anomaly alerts
 - [ ] **Phase 3 (Months 5–12):** Agency white-label CNAME portals (`/ee`), Enterprise SAML/OIDC SSO + SCIM + Ed25519 air-gapped license keys (`/ee`), official MCP server + auto-PR GitHub App
 - [ ] **Phase 4 (Months 12–24+):** RSL + Web Bot Auth Pay-Per-Crawl clearinghouse (`crawler-exact-price`) & global AI Gravity Benchmark Index API

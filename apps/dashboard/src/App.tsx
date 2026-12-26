@@ -21,6 +21,7 @@ import {
 } from './data/model';
 import { OperatorBreakdownChart, TrafficTrendChart } from './components/TrafficCharts';
 import { PolicyStudioPanel } from './components/PolicyStudioPanel';
+import { BadgeSnippetPanel } from './components/BadgeSnippetPanel';
 
 type NavView = 'overview' | 'bots' | 'policy' | 'billing';
 
@@ -363,6 +364,14 @@ export function App() {
                 </table>
               </div>
             </section>
+          )}
+
+          {view === 'overview' && (
+            <BadgeSnippetPanel
+              domain="aitrafficgravity.com"
+              verifiedHits={bundle.metrics.byEngine.reduce((sum, e) => sum + e.verifiedCrawls, 0)}
+              verifiedPct={bundle.metrics.verifiedPct}
+            />
           )}
 
           {view === 'policy' && <PolicyStudioPanel />}

@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { ShieldAlert, ShieldCheck, Activity, Lock, ArrowRight } from 'lucide-react';
 import { MetricsResponseSchema, type MetricsResponse } from '@/lib/schemas';
+import { renderVerifiedBotBadgeSvg } from '@aitrafficgravity/attribution';
+import { BadgeSnippetCard } from '@/components/badge-snippet-card';
 
 const LIVE_BASELINE: MetricsResponse = MetricsResponseSchema.parse({
   siteId: 'aitrafficgravity.com',
@@ -259,6 +261,20 @@ export function LiveTransparencyView({
           </p>
         </div>
       </section>
+
+      <BadgeSnippetCard
+        domain={m.siteId}
+        badgeWidth={
+          renderVerifiedBotBadgeSvg({
+            domain: m.siteId,
+            verifiedHits: REPLAY_PROOF.verifiedBots,
+            verifiedPct: m.verifiedPct,
+            status: 'verified',
+            style: 'flat',
+            label: 'AI Traffic Gravity',
+          }).width
+        }
+      />
     </div>
   );
 }

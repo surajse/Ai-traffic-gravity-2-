@@ -6,14 +6,27 @@ import {
   type SessionOrgContext,
   type SessionResolver,
 } from './auth';
+import {
+  BADGE_SVG_HEADERS,
+  BadgeStyleSchema,
+  renderVerifiedBotBadgeSvg,
+  sanitizeBadgeDomain,
+} from '@aitrafficgravity/attribution';
 import { processPolarWebhook } from './billing/polar';
 import type { BillingWebhookStore } from './billing/types';
+import {
+  processRevenueWebhook,
+  RevenueProviderIdSchema,
+  type RevenueProviderId,
+  type RevenueWebhookStore,
+} from './revenue';
 
 export * from './audit';
 export * from './auth';
 export * from './cache';
 export * from './billing/types';
 export * from './billing/polar';
+export * from './revenue';
 export * from './db/schema';
 export * from './db/tenant-repo';
 
@@ -61,9 +74,18 @@ async function readBoundedBodyText(
   return { ok: true, text: TEXT_DECODER.decode(combined) };
 }
 
+export interface BadgeMetricsSnapshot {
+  verifiedHits: number;
+  verifiedPct: number;
+  status: 'verified' | 'monitoring' | 'unverified';
+}
+
 export interface ApiAppOptions extends PublicAuditDeps {
   polarWebhookSecret?: string;
   billingStore?: BillingWebhookStore;
+  revenueWebhookSecrets?: Partial<Record<RevenueProviderId, string>>;
+  revenueStore?: RevenueWebhookStore;
+  resolveBadgeMetrics?: (domain: string) => Promise<BadgeMetricsSnapshot | null>;
   resolveSession?: SessionResolver;
   allowedOrigins?: readonly string[];
 }
@@ -128,6 +150,66 @@ export function createApiApp(options: ApiAppOptions = {}) {
       store: options.billingStore,
     });
     return c.json(outcome.body, outcome.status);
+  });
+
+  app.post('/v1/webhooks/revenue/:provider', async (c) => {
+    const parsedProvider = RevenueProviderIdSchema.safeParse(c.req.param('provider'));
+    if (!parsedProvider.success) {
+      return c.json(
+        { error: 'Unsupported revenue webhook provider.', code: 'unsupported_provider' },
+        400,
+      );
+    }
+    const providerId = parsedProvider.data;
+    const secret = options.revenueWebhookSecrets?.[providerId]?.trim() ?? '';
+    if (!secret || !options.revenueStore) {
+      return c.json(
+        { error: 'Revenue webhook processing is not configured.', code: 'server_misconfigured' },
+        500,
+      );
+    }
+
+    const rawBody = await readBoundedBodyText(c.req.raw, MAX_WEBHOOK_BYTES);
+    if (!rawBody.ok) {
+      return c.json(
+        { error: rawBody.error, code: rawBody.status === 413 ? 'payload_too_large' : 'invalid_body' },
+        rawBody.status,
+      );
+    }
+
+    const outcome = await processRevenueWebhook({
+      providerId,
+      rawBody: rawBody.text,
+      headers: c.req.raw.headers,
+      webhookSecret: secret,
+      store: options.revenueStore,
+    });
+    return c.json(outcome.body, outcome.status);
+  });
+
+  app.get('/v1/public/badge/:siteId', async (c) => {
+    const domain = sanitizeBadgeDomain(c.req.param('siteId') ?? '');
+    if (!domain) {
+      return c.json({ error: 'Invalid badge site identifier.', code: 'invalid_site' }, 400);
+    }
+
+    const styleParsed = BadgeStyleSchema.safeParse(c.req.query('style') ?? 'flat');
+    const style = styleParsed.success ? styleParsed.data : 'flat';
+
+    const resolved = options.resolveBadgeMetrics
+      ? await options.resolveBadgeMetrics(domain)
+      : null;
+
+    const badge = renderVerifiedBotBadgeSvg({
+      domain,
+      verifiedHits: resolved?.verifiedHits ?? 0,
+      verifiedPct: resolved?.verifiedPct ?? 0,
+      status: resolved?.status ?? 'monitoring',
+      style,
+      label: 'AI Traffic Gravity',
+    });
+
+    return c.body(badge.svg, 200, BADGE_SVG_HEADERS);
   });
 
   const sessionResolver: SessionResolver = options.resolveSession ?? (async () => null);

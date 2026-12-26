@@ -10,6 +10,7 @@
     "test": "tsx --test src/api.test.ts src/db/db.test.ts src/week3.test.ts src/week3-hostile.test.ts"
   },
   "dependencies": {
+    "@aitrafficgravity/attribution": "workspace:*",
     "@aitrafficgravity/shared-types": "workspace:*",
     "@aitrafficgravity/verifier": "workspace:*",
     "better-auth": "^1.0.0",

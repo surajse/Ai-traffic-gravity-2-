@@ -15,7 +15,8 @@
     "paths": {
       "@aitrafficgravity/shared-types": ["packages/shared-types/src/index.ts"],
       "@aitrafficgravity/bot-registry": ["packages/bot-registry/src/index.ts"],
-      "@aitrafficgravity/policy": ["packages/policy/src/index.ts"]
+      "@aitrafficgravity/policy": ["packages/policy/src/index.ts"],
+      "@aitrafficgravity/attribution": ["packages/attribution/src/index.ts"]
     }
   },
   "include": ["src"]
